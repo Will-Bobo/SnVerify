@@ -237,7 +237,7 @@ namespace SnVerify.Domain.Product
     }
 
     /// <summary>
-    /// 把身份结果附到已完成的五项和需求 A 判定上。不改写更高优先级的主失败原因，也不登记新的失败码。
+    /// 把身份结果附到已完成的四项必要检测和需求 A 判定上。不改写更高优先级的主失败原因，也不登记新的失败码。
     /// </summary>
     public static class Yme009ExpectedIdentityDecision
     {

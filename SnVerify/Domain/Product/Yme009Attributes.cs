@@ -11,8 +11,7 @@ namespace SnVerify.Domain.Product
         Imei2 = 3,
         WifiMac = 4,
         ProductionTest = 5,
-        AgingReboot = 6,
-        AgingReset = 7
+        AgingReboot = 6
     }
 
     public enum Yme009FieldRole
@@ -74,7 +73,6 @@ namespace SnVerify.Domain.Product
         public const string WifiMacKey = "persist.sys.wifi.mac";
         public const string ProductionTestKey = "persist.sys.yl.cit";
         public const string AgingRebootKey = "persist.sys.yl.aging.reboot";
-        public const string AgingResetKey = "persist.sys.yl.aging.reset";
 
         private static readonly Yme009AttributeDefinition[] Definitions =
         {
@@ -84,8 +82,7 @@ namespace SnVerify.Domain.Product
             new Yme009AttributeDefinition(Yme009FieldKind.Imei2, Imei2Key, Yme009FieldRole.Information, "IMEI2"),
             new Yme009AttributeDefinition(Yme009FieldKind.WifiMac, WifiMacKey, Yme009FieldRole.Information, "WiFi MAC"),
             new Yme009AttributeDefinition(Yme009FieldKind.ProductionTest, ProductionTestKey, Yme009FieldRole.RequiredBinary, "产测结果"),
-            new Yme009AttributeDefinition(Yme009FieldKind.AgingReboot, AgingRebootKey, Yme009FieldRole.RequiredBinary, "重启老化"),
-            new Yme009AttributeDefinition(Yme009FieldKind.AgingReset, AgingResetKey, Yme009FieldRole.RequiredBinary, "恢复出厂老化")
+            new Yme009AttributeDefinition(Yme009FieldKind.AgingReboot, AgingRebootKey, Yme009FieldRole.RequiredBinary, "重启老化")
         };
 
         public static IReadOnlyList<Yme009AttributeDefinition> All
@@ -153,8 +150,7 @@ namespace SnVerify.Domain.Product
             Yme009FieldRaw imei2,
             Yme009FieldRaw wifiMac,
             Yme009FieldRaw productionTest,
-            Yme009FieldRaw agingReboot,
-            Yme009FieldRaw agingReset)
+            Yme009FieldRaw agingReboot)
         {
             DeviceSn = deviceSn ?? throw new ArgumentNullException(nameof(deviceSn));
             SoftwareVersion = softwareVersion ?? throw new ArgumentNullException(nameof(softwareVersion));
@@ -163,7 +159,6 @@ namespace SnVerify.Domain.Product
             WifiMac = wifiMac ?? throw new ArgumentNullException(nameof(wifiMac));
             ProductionTest = productionTest ?? throw new ArgumentNullException(nameof(productionTest));
             AgingReboot = agingReboot ?? throw new ArgumentNullException(nameof(agingReboot));
-            AgingReset = agingReset ?? throw new ArgumentNullException(nameof(agingReset));
         }
 
         public Yme009FieldRaw DeviceSn { get; }
@@ -179,8 +174,6 @@ namespace SnVerify.Domain.Product
         public Yme009FieldRaw ProductionTest { get; }
 
         public Yme009FieldRaw AgingReboot { get; }
-
-        public Yme009FieldRaw AgingReset { get; }
 
         public Yme009FieldRaw Get(Yme009FieldKind kind)
         {
@@ -200,8 +193,6 @@ namespace SnVerify.Domain.Product
                     return ProductionTest;
                 case Yme009FieldKind.AgingReboot:
                     return AgingReboot;
-                case Yme009FieldKind.AgingReset:
-                    return AgingReset;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind));
             }
@@ -239,8 +230,7 @@ namespace SnVerify.Domain.Product
             Yme009ParsedField imei2,
             Yme009ParsedField wifiMac,
             Yme009ParsedField productionTest,
-            Yme009ParsedField agingReboot,
-            Yme009ParsedField agingReset)
+            Yme009ParsedField agingReboot)
         {
             DeviceSn = deviceSn ?? throw new ArgumentNullException(nameof(deviceSn));
             SoftwareVersion = softwareVersion ?? throw new ArgumentNullException(nameof(softwareVersion));
@@ -249,7 +239,6 @@ namespace SnVerify.Domain.Product
             WifiMac = wifiMac ?? throw new ArgumentNullException(nameof(wifiMac));
             ProductionTest = productionTest ?? throw new ArgumentNullException(nameof(productionTest));
             AgingReboot = agingReboot ?? throw new ArgumentNullException(nameof(agingReboot));
-            AgingReset = agingReset ?? throw new ArgumentNullException(nameof(agingReset));
         }
 
         public Yme009ParsedField DeviceSn { get; }
@@ -265,8 +254,6 @@ namespace SnVerify.Domain.Product
         public Yme009ParsedField ProductionTest { get; }
 
         public Yme009ParsedField AgingReboot { get; }
-
-        public Yme009ParsedField AgingReset { get; }
 
         public Yme009ParsedField Get(Yme009FieldKind kind)
         {
@@ -286,8 +273,6 @@ namespace SnVerify.Domain.Product
                     return ProductionTest;
                 case Yme009FieldKind.AgingReboot:
                     return AgingReboot;
-                case Yme009FieldKind.AgingReset:
-                    return AgingReset;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind));
             }

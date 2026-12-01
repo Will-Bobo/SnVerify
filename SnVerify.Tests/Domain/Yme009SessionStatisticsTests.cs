@@ -32,12 +32,11 @@ namespace SnVerify.Tests.Domain
                 Record("SN-1", "FAIL", Yme009FailReasonCodes.SnMismatch),
                 Record("SN-2", "FAIL", Yme009FailReasonCodes.VersionMismatch),
                 Record("SN-3", "FAIL", Yme009FailReasonCodes.CitFail),
-                Record("SN-4", "FAIL", Yme009FailReasonCodes.AgingRebootFail),
-                Record("SN-5", "FAIL", Yme009FailReasonCodes.AgingResetFail)
+                Record("SN-4", "FAIL", Yme009FailReasonCodes.AgingRebootFail)
             });
 
             Assert.That(statistics.PassCount, Is.EqualTo(0));
-            Assert.That(statistics.BusinessFailCount, Is.EqualTo(5));
+            Assert.That(statistics.BusinessFailCount, Is.EqualTo(4));
             Assert.That(statistics.ReadExceptionCount, Is.EqualTo(0));
             Assert.That(statistics.PassRateText, Is.EqualTo("0.00%"));
         }

@@ -22,7 +22,7 @@ namespace SnVerify.Domain.Product
     }
 
     /// <summary>
-    /// 在五项判定完成之后选择主失败原因。不访问数据库。
+    /// 在四项判定完成之后选择主失败原因。不访问数据库。
     /// </summary>
     public static class Yme009PassHistoryDecision
     {
@@ -76,12 +76,10 @@ namespace SnVerify.Domain.Product
                 judged.SoftwareVersion,
                 judged.ProductionTest,
                 judged.AgingReboot,
-                judged.AgingReset,
                 judged.DeviceSnReason,
                 judged.SoftwareVersionReason,
                 judged.ProductionTestReason,
                 judged.AgingRebootReason,
-                judged.AgingResetReason,
                 judged.ExpectedIdentity);
         }
     }

@@ -3,7 +3,7 @@ using System;
 namespace SnVerify.Domain.Product
 {
     /// <summary>
-    /// 五项必要条件的综合判定。不读取设备，不访问数据库，不生成 TestRecord。
+    /// 四项必要条件的综合判定。不读取设备，不访问数据库，不生成 TestRecord。
     /// </summary>
     public static class Yme009InspectionJudge
     {
@@ -22,9 +22,8 @@ namespace SnVerify.Domain.Product
             var version = JudgeText(attributes.SoftwareVersion, targetSoftwareVersion, Yme009FailReasonCodes.ItemVersionMismatch);
             var productionTest = JudgeBinary(attributes.ProductionTest);
             var agingReboot = JudgeBinary(attributes.AgingReboot);
-            var agingReset = JudgeBinary(attributes.AgingReset);
             var failReason = SelectPrimary(attributes, scannedSn, targetSoftwareVersion);
-            if (failReason == null && HasItemFailure(sn, version, productionTest, agingReboot, agingReset))
+            if (failReason == null && HasItemFailure(sn, version, productionTest, agingReboot))
                 throw new InvalidOperationException("存在分项 FAIL，但没有综合主失败代码。");
 
             if (failReason == null)
@@ -37,8 +36,6 @@ namespace SnVerify.Domain.Product
                     version.Judgment,
                     productionTest.Judgment,
                     agingReboot.Judgment,
-                    agingReset.Judgment,
-                    null,
                     null,
                     null,
                     null,
@@ -53,12 +50,10 @@ namespace SnVerify.Domain.Product
                 version.Judgment,
                 productionTest.Judgment,
                 agingReboot.Judgment,
-                agingReset.Judgment,
                 sn.Reason,
                 version.Reason,
                 productionTest.Reason,
-                agingReboot.Reason,
-                agingReset.Reason);
+                agingReboot.Reason);
         }
 
         private static Item JudgeText(Yme009ParsedField field, string expected, string mismatchReason)
@@ -96,15 +91,13 @@ namespace SnVerify.Domain.Product
             if (HasTransportFailure(attributes.DeviceSn)
                 || HasTransportFailure(attributes.SoftwareVersion)
                 || HasTransportFailure(attributes.ProductionTest)
-                || HasTransportFailure(attributes.AgingReboot)
-                || HasTransportFailure(attributes.AgingReset))
+                || HasTransportFailure(attributes.AgingReboot))
             {
                 return Yme009FailReasonCodes.ReadFail;
             }
 
             if (attributes.ProductionTest.Status == Yme009ReadStatus.ProtocolInvalid
-                || attributes.AgingReboot.Status == Yme009ReadStatus.ProtocolInvalid
-                || attributes.AgingReset.Status == Yme009ReadStatus.ProtocolInvalid)
+                || attributes.AgingReboot.Status == Yme009ReadStatus.ProtocolInvalid)
             {
                 return Yme009FailReasonCodes.ProtocolInvalid;
             }
@@ -112,8 +105,7 @@ namespace SnVerify.Domain.Product
             if (attributes.DeviceSn.Status == Yme009ReadStatus.Missing
                 || attributes.SoftwareVersion.Status == Yme009ReadStatus.Missing
                 || attributes.ProductionTest.Status == Yme009ReadStatus.Missing
-                || attributes.AgingReboot.Status == Yme009ReadStatus.Missing
-                || attributes.AgingReset.Status == Yme009ReadStatus.Missing)
+                || attributes.AgingReboot.Status == Yme009ReadStatus.Missing)
             {
                 return Yme009FailReasonCodes.RequiredValueMissing;
             }
@@ -126,19 +118,16 @@ namespace SnVerify.Domain.Product
                 return Yme009FailReasonCodes.CitFail;
             if (attributes.AgingReboot.Text == "0")
                 return Yme009FailReasonCodes.AgingRebootFail;
-            if (attributes.AgingReset.Text == "0")
-                return Yme009FailReasonCodes.AgingResetFail;
 
             return null;
         }
 
-        private static bool HasItemFailure(Item sn, Item version, Item productionTest, Item agingReboot, Item agingReset)
+        private static bool HasItemFailure(Item sn, Item version, Item productionTest, Item agingReboot)
         {
             return sn.Judgment == Yme009ItemJudgment.Fail
                 || version.Judgment == Yme009ItemJudgment.Fail
                 || productionTest.Judgment == Yme009ItemJudgment.Fail
-                || agingReboot.Judgment == Yme009ItemJudgment.Fail
-                || agingReset.Judgment == Yme009ItemJudgment.Fail;
+                || agingReboot.Judgment == Yme009ItemJudgment.Fail;
         }
 
         private static bool HasTransportFailure(Yme009ParsedField field)
@@ -188,12 +177,10 @@ namespace SnVerify.Domain.Product
             Yme009ItemJudgment softwareVersion,
             Yme009ItemJudgment productionTest,
             Yme009ItemJudgment agingReboot,
-            Yme009ItemJudgment agingReset,
             string deviceSnReason,
             string softwareVersionReason,
             string productionTestReason,
             string agingRebootReason,
-            string agingResetReason,
             Yme009ExpectedIdentityCheck expectedIdentity)
         {
             IsSessionParameterInvalid = isSessionParameterInvalid;
@@ -205,12 +192,10 @@ namespace SnVerify.Domain.Product
             SoftwareVersion = softwareVersion;
             ProductionTest = productionTest;
             AgingReboot = agingReboot;
-            AgingReset = agingReset;
             DeviceSnReason = deviceSnReason;
             SoftwareVersionReason = softwareVersionReason;
             ProductionTestReason = productionTestReason;
             AgingRebootReason = agingRebootReason;
-            AgingResetReason = agingResetReason;
             Bucket = isSessionParameterInvalid
                 ? Yme009StatisticBucket.Unregistered
                 : Yme009ResultClassifier.Classify(result, failReason);
@@ -232,8 +217,6 @@ namespace SnVerify.Domain.Product
 
         public Yme009ItemJudgment AgingReboot { get; }
 
-        public Yme009ItemJudgment AgingReset { get; }
-
         public string DeviceSnReason { get; }
 
         public string SoftwareVersionReason { get; }
@@ -241,8 +224,6 @@ namespace SnVerify.Domain.Product
         public string ProductionTestReason { get; }
 
         public string AgingRebootReason { get; }
-
-        public string AgingResetReason { get; }
 
         public Yme009ExpectedIdentityCheck ExpectedIdentity { get; }
 
@@ -259,8 +240,6 @@ namespace SnVerify.Domain.Product
                 Yme009ItemJudgment.Fail,
                 Yme009ItemJudgment.Fail,
                 Yme009ItemJudgment.Fail,
-                Yme009ItemJudgment.Fail,
-                null,
                 null,
                 null,
                 null,
@@ -276,12 +255,10 @@ namespace SnVerify.Domain.Product
             Yme009ItemJudgment softwareVersion,
             Yme009ItemJudgment productionTest,
             Yme009ItemJudgment agingReboot,
-            Yme009ItemJudgment agingReset,
             string deviceSnReason,
             string softwareVersionReason,
             string productionTestReason,
             string agingRebootReason,
-            string agingResetReason,
             Yme009ExpectedIdentityCheck expectedIdentity = null)
         {
             return new Yme009InspectionDecision(
@@ -293,12 +270,10 @@ namespace SnVerify.Domain.Product
                 softwareVersion,
                 productionTest,
                 agingReboot,
-                agingReset,
                 deviceSnReason,
                 softwareVersionReason,
                 productionTestReason,
                 agingRebootReason,
-                agingResetReason,
                 expectedIdentity);
         }
 
@@ -315,12 +290,10 @@ namespace SnVerify.Domain.Product
                 SoftwareVersion,
                 ProductionTest,
                 AgingReboot,
-                AgingReset,
                 DeviceSnReason,
                 SoftwareVersionReason,
                 ProductionTestReason,
                 AgingRebootReason,
-                AgingResetReason,
                 expectedIdentity);
         }
     }

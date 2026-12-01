@@ -79,7 +79,7 @@ namespace SnVerify.Services.Yme009
                     "属性读取 " + definition.PropertyKey + "，状态=" + fields[i].FailureStatus + "，命令成功=" + fields[i].CommandSucceeded));
             }
 
-            return new Yme009RawAttributeSet(fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6], fields[7]);
+            return new Yme009RawAttributeSet(fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6]);
         }
 
         private async Task<bool> TransportAbsentAsync(Yme009DeviceConnection connection, CancellationToken cancellationToken)

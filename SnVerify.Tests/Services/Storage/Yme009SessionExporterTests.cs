@@ -116,7 +116,7 @@ namespace SnVerify.Tests.Services.Storage
             var selected = Yme009SessionExporter.SelectRecords(new[]
             {
                 Row(1, "SN", "DEV", "PASS", null, T(0)),
-                Row(2, "SN", "DEV", "FAIL", Yme009FailReasonCodes.AgingResetFail, T(1))
+                Row(2, "SN", "DEV", "FAIL", Yme009FailReasonCodes.AgingRebootFail, T(1))
             });
 
             Assert.That(selected.Select(record => record.Result), Is.EqualTo(new[] { "PASS", "FAIL" }));
@@ -166,12 +166,15 @@ namespace SnVerify.Tests.Services.Storage
                 var summary = package.Workbook.Worksheets["汇总"];
                 Assert.That(detail.Cells[1, 1].Text, Is.EqualTo("订单号"));
                 Assert.That(detail.Cells[1, 5].Text, Is.EqualTo("实际软件版本"));
-                Assert.That(detail.Cells[1, 13].Text, Is.EqualTo("设备SN读取状态"));
-                Assert.That(detail.Cells[1, 21].Text, Is.EqualTo("SN判定"));
-                Assert.That(detail.Cells[1, 27].Text, Is.EqualTo("失败原因代码"));
-                Assert.That(detail.Cells[1, 29].Text, Is.EqualTo("检测时间"));
-                Assert.That(detail.Cells[1, 30].Text, Is.EqualTo("身份校验状态"));
-                Assert.That(detail.Cells[1, 31].Text, Is.EqualTo("身份校验说明"));
+                Assert.That(detail.Cells[1, 11].Text, Is.EqualTo("重启老化"));
+                Assert.That(detail.Cells[1, 12].Text, Is.EqualTo("设备SN读取状态"));
+                Assert.That(detail.Cells[1, 19].Text, Is.EqualTo("SN判定"));
+                Assert.That(detail.Cells[1, 22].Text, Is.EqualTo("重启老化判定"));
+                Assert.That(detail.Cells[1, 24].Text, Is.EqualTo("失败原因代码"));
+                Assert.That(detail.Cells[1, 26].Text, Is.EqualTo("检测时间"));
+                Assert.That(detail.Cells[1, 27].Text, Is.EqualTo("身份校验状态"));
+                Assert.That(detail.Cells[1, 28].Text, Is.EqualTo("身份校验说明"));
+                Assert.That(SheetText(detail, 1), Does.Not.Contain("恢复出厂"));
                 Assert.That(detail.Dimension.Rows, Is.EqualTo(exported.Count + 1));
 
                 var passRow = FindRow(detail, "SN-A");
@@ -181,18 +184,18 @@ namespace SnVerify.Tests.Services.Storage
                 Assert.That(detail.Cells[passRow, 6].Text, Is.EqualTo("V-EXP"));
                 Assert.That(detail.Cells[passRow, 7].Text, Is.EqualTo("111"));
                 Assert.That(detail.Cells[passRow, 9].Text, Is.EqualTo("AA"));
-                Assert.That(detail.Cells[passRow, 30].Text, Is.Empty);
-                Assert.That(detail.Cells[passRow, 31].Text, Is.Empty);
+                Assert.That(detail.Cells[passRow, 27].Text, Is.Empty);
+                Assert.That(detail.Cells[passRow, 28].Text, Is.Empty);
 
                 var failRow = FindRow(detail, "SN-B");
-                Assert.That(detail.Cells[failRow, 26].Text, Is.EqualTo("FAIL"));
-                Assert.That(detail.Cells[failRow, 27].Text, Is.EqualTo(Yme009FailReasonCodes.ReadFail));
-                Assert.That(detail.Cells[failRow, 28].Text, Is.EqualTo(FailReasonTextResolver.Resolve(Yme009FailReasonCodes.ReadFail)));
+                Assert.That(detail.Cells[failRow, 23].Text, Is.EqualTo("FAIL"));
+                Assert.That(detail.Cells[failRow, 24].Text, Is.EqualTo(Yme009FailReasonCodes.ReadFail));
+                Assert.That(detail.Cells[failRow, 25].Text, Is.EqualTo(FailReasonTextResolver.Resolve(Yme009FailReasonCodes.ReadFail)));
                 Assert.That(detail.Cells[failRow, 10].Value, Is.Null);
-                Assert.That(detail.Cells[failRow, 18].Text, Is.EqualTo("CommandFailed"));
+                Assert.That(detail.Cells[failRow, 17].Text, Is.EqualTo("CommandFailed"));
                 Assert.That(detail.Cells[failRow, 11].Value, Is.EqualTo(string.Empty));
-                Assert.That(detail.Cells[failRow, 19].Text, Is.EqualTo("Missing"));
-                Assert.That(detail.Cells[failRow, 23].Text, Is.EqualTo("Fail"));
+                Assert.That(detail.Cells[failRow, 18].Text, Is.EqualTo("Missing"));
+                Assert.That(detail.Cells[failRow, 21].Text, Is.EqualTo("Fail"));
 
                 Assert.That(FindRow(detail, "SN-C"), Is.GreaterThan(1));
                 Assert.That(summary.Cells[2, 1].GetValue<int>(), Is.EqualTo(expected.PassCount));
@@ -205,7 +208,7 @@ namespace SnVerify.Tests.Services.Storage
                 Assert.That(expected.PassCount, Is.EqualTo(1));
                 Assert.That(expected.ReadExceptionCount, Is.EqualTo(1));
                 Assert.That(expected.PassRateText, Is.EqualTo("100.00%"));
-                Assert.That(SheetText(detail, 27), Does.Not.Contain(Yme009FailReasonCodes.CitFail));
+                Assert.That(SheetText(detail, 24), Does.Not.Contain(Yme009FailReasonCodes.CitFail));
             }
         }
 
@@ -266,13 +269,13 @@ namespace SnVerify.Tests.Services.Storage
                 var summary = package.Workbook.Worksheets["汇总"];
                 Assert.That(detail.Dimension.Rows, Is.EqualTo(4));
                 var first = FindRow(detail, "SN-U");
-                Assert.That(detail.Cells[first, 26].Text, Is.EqualTo(Yme009ResultClassifier.UnresolvedResult));
-                Assert.That(detail.Cells[first, 30].Text, Is.EqualTo(Yme009ExpectedIdentityDisposition.QueryUnresolved.ToString()));
-                Assert.That(detail.Cells[first, 31].Text, Is.EqualTo("InvalidOperationException：expected"));
-                Assert.That(detail.Cells[first + 1, 31].Text, Is.EqualTo("InvalidOperationException：again"));
+                Assert.That(detail.Cells[first, 23].Text, Is.EqualTo(Yme009ResultClassifier.UnresolvedResult));
+                Assert.That(detail.Cells[first, 27].Text, Is.EqualTo(Yme009ExpectedIdentityDisposition.QueryUnresolved.ToString()));
+                Assert.That(detail.Cells[first, 28].Text, Is.EqualTo("InvalidOperationException：expected"));
+                Assert.That(detail.Cells[first + 1, 28].Text, Is.EqualTo("InvalidOperationException：again"));
                 var oldRow = FindRow(detail, "SN-OLD");
-                Assert.That(detail.Cells[oldRow, 30].Text, Is.Empty);
-                Assert.That(detail.Cells[oldRow, 31].Text, Is.Empty);
+                Assert.That(detail.Cells[oldRow, 27].Text, Is.Empty);
+                Assert.That(detail.Cells[oldRow, 28].Text, Is.Empty);
                 Assert.That(summary.Cells[2, 1].GetValue<int>(), Is.EqualTo(1));
                 Assert.That(summary.Cells[2, 2].GetValue<int>(), Is.EqualTo(0));
                 Assert.That(summary.Cells[2, 4].Text, Is.EqualTo("100.00%"));

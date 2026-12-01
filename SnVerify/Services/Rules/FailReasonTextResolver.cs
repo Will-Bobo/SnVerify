@@ -47,8 +47,6 @@ namespace SnVerify.Services.Rules
                     return Yme009FailReasonCodes.CitFailText;
                 case Yme009FailReasonCodes.AgingRebootFail:
                     return Yme009FailReasonCodes.AgingRebootFailText;
-                case Yme009FailReasonCodes.AgingResetFail:
-                    return Yme009FailReasonCodes.AgingResetFailText;
                 case Yme009FailReasonCodes.ReadFail:
                     return Yme009FailReasonCodes.ReadFailText;
                 case Yme009FailReasonCodes.ProtocolInvalid:

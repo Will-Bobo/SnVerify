@@ -9,7 +9,7 @@ namespace SnVerify.Tests.Domain
     public class Yme009InspectionJudgeTests
     {
         [Test]
-        public void Should_Pass_When_FiveConditionsAreSatisfied()
+        public void Should_Pass_When_FourConditionsAreSatisfied()
         {
             var decision = Yme009AttributeSamples.Decide(new Yme009RawBuilder().Build());
 
@@ -21,7 +21,9 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.SoftwareVersion, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.ProductionTest, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Pass));
-            Assert.That(decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
+            Assert.That(
+                Yme009AttributeCatalog.All,
+                Has.None.Matches<Yme009AttributeDefinition>(item => item.PropertyKey == "persist.sys.yl.aging.reset"));
         }
 
         [Test]
@@ -80,7 +82,6 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.ProductionTest, Is.EqualTo(Yme009ItemJudgment.Fail));
             Assert.That(decision.ProductionTestReason, Is.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
             Assert.That(decision.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Pass));
-            Assert.That(decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
         }
 
         [Test]
@@ -92,25 +93,13 @@ namespace SnVerify.Tests.Domain
 
             AssertBusiness(decision, Yme009FailReasonCodes.AgingRebootFail);
             Assert.That(decision.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Fail));
-            Assert.That(decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
         }
 
         [Test]
-        public void Should_FailAgingReset_When_ValueIsZeroAndOtherRequiredFieldsAreReadable()
-        {
-            var decision = Yme009AttributeSamples.Decide(new Yme009RawBuilder()
-                .AgingReset(Yme009FieldRaw.Succeeded("0"))
-                .Build());
-
-            AssertBusiness(decision, Yme009FailReasonCodes.AgingResetFail);
-        }
-
-        [Test]
-        public void Should_Pass_When_BothAgingResultsAreOne()
+        public void Should_Pass_When_RebootAgingIsOne()
         {
             var decision = Yme009AttributeSamples.Decide(new Yme009RawBuilder()
                 .AgingReboot(Yme009FieldRaw.Succeeded("1"))
-                .AgingReset(Yme009FieldRaw.Succeeded("1"))
                 .Build());
 
             Assert.That(decision.Result, Is.EqualTo("PASS"));
@@ -125,7 +114,6 @@ namespace SnVerify.Tests.Domain
                 .SoftwareVersion(Yme009FieldRaw.Succeeded("OTHER"))
                 .ProductionTest(Yme009FieldRaw.Succeeded("0"))
                 .AgingReboot(Yme009FieldRaw.Succeeded("0"))
-                .AgingReset(Yme009FieldRaw.Succeeded("0"))
                 .Build());
 
             AssertBusiness(decision, Yme009FailReasonCodes.SnMismatch);
@@ -133,7 +121,6 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.SoftwareVersionReason, Is.EqualTo(Yme009FailReasonCodes.ItemVersionMismatch));
             Assert.That(decision.ProductionTestReason, Is.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
             Assert.That(decision.AgingRebootReason, Is.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
-            Assert.That(decision.AgingResetReason, Is.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
         }
 
         [Test]
@@ -158,7 +145,7 @@ namespace SnVerify.Tests.Domain
                 .AgingReboot(Yme009FieldRaw.TimedOut())
                 .Build());
             var disconnected = Yme009AttributeSamples.Decide(new Yme009RawBuilder()
-                .AgingReset(Yme009FieldRaw.Disconnected())
+                .AgingReboot(Yme009FieldRaw.Disconnected())
                 .Build());
 
             AssertRead(failed, Yme009FailReasonCodes.ReadFail);
@@ -189,13 +176,13 @@ namespace SnVerify.Tests.Domain
         public void Should_ReportProtocolInvalid_When_BinaryValueIsIllegal()
         {
             var illegal = Yme009AttributeSamples.Decide(new Yme009RawBuilder()
-                .AgingReset(Yme009FieldRaw.Succeeded("2"))
+                .AgingReboot(Yme009FieldRaw.Succeeded("2"))
                 .Build());
 
             AssertRead(illegal, Yme009FailReasonCodes.ProtocolInvalid);
-            Assert.That(illegal.AgingReset, Is.EqualTo(Yme009ItemJudgment.Fail));
-            Assert.That(illegal.AgingResetReason, Is.EqualTo(Yme009FailReasonCodes.ItemUnrecognized));
-            Assert.That(illegal.AgingResetReason, Is.Not.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
+            Assert.That(illegal.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Fail));
+            Assert.That(illegal.AgingRebootReason, Is.EqualTo(Yme009FailReasonCodes.ItemUnrecognized));
+            Assert.That(illegal.AgingRebootReason, Is.Not.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
         }
 
         [Test]
@@ -225,7 +212,6 @@ namespace SnVerify.Tests.Domain
                 .DeviceSn(Yme009FieldRaw.Succeeded("OTHER"))
                 .ProductionTest(Yme009FieldRaw.Succeeded(string.Empty))
                 .AgingReboot(Yme009FieldRaw.Succeeded("0"))
-                .AgingReset(Yme009FieldRaw.Succeeded("1"))
                 .Build());
 
             AssertRead(decision, Yme009FailReasonCodes.RequiredValueMissing);
@@ -235,8 +221,6 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.SoftwareVersionReason, Is.Null);
             Assert.That(decision.ProductionTestReason, Is.EqualTo(Yme009FailReasonCodes.ItemUntested));
             Assert.That(decision.AgingRebootReason, Is.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
-            Assert.That(decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
-            Assert.That(decision.AgingResetReason, Is.Null);
         }
 
         [Test]
@@ -245,7 +229,6 @@ namespace SnVerify.Tests.Domain
             var decision = Yme009AttributeSamples.Decide(new Yme009RawBuilder()
                 .ProductionTest(Yme009FieldRaw.Succeeded("0"))
                 .AgingReboot(Yme009FieldRaw.Succeeded("0"))
-                .AgingReset(Yme009FieldRaw.Succeeded("0"))
                 .Build());
 
             AssertBusiness(decision, Yme009FailReasonCodes.CitFail);
@@ -253,7 +236,6 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.SoftwareVersion, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.ProductionTestReason, Is.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
             Assert.That(decision.AgingRebootReason, Is.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
-            Assert.That(decision.AgingResetReason, Is.EqualTo(Yme009FailReasonCodes.ItemTestFailed));
         }
 
         [Test]
@@ -263,7 +245,6 @@ namespace SnVerify.Tests.Domain
                 .DeviceSn(Yme009FieldRaw.Succeeded("OTHER"))
                 .ProductionTest(Yme009FieldRaw.Succeeded(string.Empty))
                 .AgingReboot(Yme009FieldRaw.Succeeded("0"))
-                .AgingReset(Yme009FieldRaw.Succeeded("1"))
                 .Build());
 
             var text = Yme009InspectionSummary.Describe("SN1", "SW-1", decision, true, 7, null);
@@ -272,7 +253,7 @@ namespace SnVerify.Tests.Domain
             Assert.That(text, Does.Contain("软件版本=SW-1（正常），判定=PASS"));
             Assert.That(text, Does.Contain("产测结果=（缺失），判定=FAIL，原因=未测试"));
             Assert.That(text, Does.Contain("重启老化=0（正常），判定=FAIL，原因=测试失败"));
-            Assert.That(text, Does.Contain("恢复出厂老化=1（正常），判定=PASS"));
+            Assert.That(text, Does.Not.Contain("恢复出厂"));
             Assert.That(text, Does.Contain("综合=FAIL：必要判定数据缺失"));
             Assert.That(text, Does.Not.Contain("未判定"));
         }
@@ -297,12 +278,12 @@ namespace SnVerify.Tests.Domain
         {
             var decision = Yme009AttributeSamples.Decide(new Yme009RawBuilder()
                 .SoftwareVersion(Yme009FieldRaw.Succeeded(string.Empty))
-                .AgingReset(Yme009FieldRaw.Succeeded("x"))
+                .AgingReboot(Yme009FieldRaw.Succeeded("x"))
                 .Build());
 
             AssertRead(decision, Yme009FailReasonCodes.ProtocolInvalid);
             Assert.That(decision.SoftwareVersionReason, Is.EqualTo(Yme009FailReasonCodes.ItemRequiredMissing));
-            Assert.That(decision.AgingResetReason, Is.EqualTo(Yme009FailReasonCodes.ItemUnrecognized));
+            Assert.That(decision.AgingRebootReason, Is.EqualTo(Yme009FailReasonCodes.ItemUnrecognized));
         }
 
         [Test]
@@ -404,9 +385,6 @@ namespace SnVerify.Tests.Domain
             Assert.That(
                 FailReasonTextResolver.Resolve(Yme009FailReasonCodes.AgingRebootFail),
                 Is.EqualTo("重启老化结果未通过"));
-            Assert.That(
-                FailReasonTextResolver.Resolve(Yme009FailReasonCodes.AgingResetFail),
-                Is.EqualTo("恢复出厂老化结果未通过"));
             Assert.That(
                 FailReasonTextResolver.Resolve(Yme009FailReasonCodes.ReadFail),
                 Is.EqualTo("设备读取失败"));

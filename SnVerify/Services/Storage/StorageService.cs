@@ -164,7 +164,6 @@ CREATE TABLE IF NOT EXISTS TestRecord (
     Imei2                     TEXT,
     CitValue                  TEXT,
     AgingRebootValue          TEXT,
-    AgingResetValue           TEXT,
     SnReadStatus              TEXT,
     VersionReadStatus         TEXT,
     Imei1ReadStatus           TEXT,
@@ -172,12 +171,10 @@ CREATE TABLE IF NOT EXISTS TestRecord (
     WifiMacReadStatus         TEXT,
     CitReadStatus             TEXT,
     AgingRebootReadStatus     TEXT,
-    AgingResetReadStatus      TEXT,
     SnJudgment                TEXT,
     VersionJudgment           TEXT,
     CitJudgment               TEXT,
     AgingRebootJudgment       TEXT,
-    AgingResetJudgment        TEXT,
     IdentityDisposition       TEXT,
     IdentityDetail            TEXT,
     FOREIGN KEY (SessionId) REFERENCES TestSession(Id)
@@ -351,10 +348,10 @@ CREATE TABLE ""Order_new"" (
 
         private static readonly string[] Yme009RecordColumns =
         {
-            "Imei1", "Imei2", "CitValue", "AgingRebootValue", "AgingResetValue",
+            "Imei1", "Imei2", "CitValue", "AgingRebootValue",
             "SnReadStatus", "VersionReadStatus", "Imei1ReadStatus", "Imei2ReadStatus", "WifiMacReadStatus",
-            "CitReadStatus", "AgingRebootReadStatus", "AgingResetReadStatus",
-            "SnJudgment", "VersionJudgment", "CitJudgment", "AgingRebootJudgment", "AgingResetJudgment",
+            "CitReadStatus", "AgingRebootReadStatus",
+            "SnJudgment", "VersionJudgment", "CitJudgment", "AgingRebootJudgment",
             "IdentityDisposition", "IdentityDetail"
         };
 
@@ -364,22 +361,19 @@ CREATE TABLE ""Order_new"" (
             record.Imei2 = ReadOptional(reader, 16);
             record.CitValue = ReadOptional(reader, 17);
             record.AgingRebootValue = ReadOptional(reader, 18);
-            record.AgingResetValue = ReadOptional(reader, 19);
-            record.SnReadStatus = ReadOptional(reader, 20);
-            record.VersionReadStatus = ReadOptional(reader, 21);
-            record.Imei1ReadStatus = ReadOptional(reader, 22);
-            record.Imei2ReadStatus = ReadOptional(reader, 23);
-            record.WifiMacReadStatus = ReadOptional(reader, 24);
-            record.CitReadStatus = ReadOptional(reader, 25);
-            record.AgingRebootReadStatus = ReadOptional(reader, 26);
-            record.AgingResetReadStatus = ReadOptional(reader, 27);
-            record.SnJudgment = ReadOptional(reader, 28);
-            record.VersionJudgment = ReadOptional(reader, 29);
-            record.CitJudgment = ReadOptional(reader, 30);
-            record.AgingRebootJudgment = ReadOptional(reader, 31);
-            record.AgingResetJudgment = ReadOptional(reader, 32);
-            record.IdentityDisposition = ReadOptional(reader, 33);
-            record.IdentityDetail = ReadOptional(reader, 34);
+            record.SnReadStatus = ReadOptional(reader, 19);
+            record.VersionReadStatus = ReadOptional(reader, 20);
+            record.Imei1ReadStatus = ReadOptional(reader, 21);
+            record.Imei2ReadStatus = ReadOptional(reader, 22);
+            record.WifiMacReadStatus = ReadOptional(reader, 23);
+            record.CitReadStatus = ReadOptional(reader, 24);
+            record.AgingRebootReadStatus = ReadOptional(reader, 25);
+            record.SnJudgment = ReadOptional(reader, 26);
+            record.VersionJudgment = ReadOptional(reader, 27);
+            record.CitJudgment = ReadOptional(reader, 28);
+            record.AgingRebootJudgment = ReadOptional(reader, 29);
+            record.IdentityDisposition = ReadOptional(reader, 30);
+            record.IdentityDetail = ReadOptional(reader, 31);
         }
 
         private static string ReadOptional(SQLiteDataReader reader, int ordinal)
@@ -1316,8 +1310,8 @@ CREATE TABLE VerificationParameter (
             EnsureConnectionInitialized();
 
             var sql = @"
-                INSERT INTO TestRecord (SessionId, StickerSN, DeviceSN, WifiMac, ChipId, BoardVersion, ChargeBoardVersion, ExpectedBoardVersion, ExpectedChargeBoardVersion, Result, FailReason, VerifyTime, ExpectedVersion, ActualVersion, Imei1, Imei2, CitValue, AgingRebootValue, AgingResetValue, SnReadStatus, VersionReadStatus, Imei1ReadStatus, Imei2ReadStatus, WifiMacReadStatus, CitReadStatus, AgingRebootReadStatus, AgingResetReadStatus, SnJudgment, VersionJudgment, CitJudgment, AgingRebootJudgment, AgingResetJudgment, IdentityDisposition, IdentityDetail)
-                VALUES (@SessionId, @StickerSN, @DeviceSN, @WifiMac, @ChipId, @BoardVersion, @ChargeBoardVersion, @ExpectedBoardVersion, @ExpectedChargeBoardVersion, @Result, @FailReason, @VerifyTime, @ExpectedVersion, @ActualVersion, @Imei1, @Imei2, @CitValue, @AgingRebootValue, @AgingResetValue, @SnReadStatus, @VersionReadStatus, @Imei1ReadStatus, @Imei2ReadStatus, @WifiMacReadStatus, @CitReadStatus, @AgingRebootReadStatus, @AgingResetReadStatus, @SnJudgment, @VersionJudgment, @CitJudgment, @AgingRebootJudgment, @AgingResetJudgment, @IdentityDisposition, @IdentityDetail)";
+                INSERT INTO TestRecord (SessionId, StickerSN, DeviceSN, WifiMac, ChipId, BoardVersion, ChargeBoardVersion, ExpectedBoardVersion, ExpectedChargeBoardVersion, Result, FailReason, VerifyTime, ExpectedVersion, ActualVersion, Imei1, Imei2, CitValue, AgingRebootValue, SnReadStatus, VersionReadStatus, Imei1ReadStatus, Imei2ReadStatus, WifiMacReadStatus, CitReadStatus, AgingRebootReadStatus, SnJudgment, VersionJudgment, CitJudgment, AgingRebootJudgment, IdentityDisposition, IdentityDetail)
+                VALUES (@SessionId, @StickerSN, @DeviceSN, @WifiMac, @ChipId, @BoardVersion, @ChargeBoardVersion, @ExpectedBoardVersion, @ExpectedChargeBoardVersion, @Result, @FailReason, @VerifyTime, @ExpectedVersion, @ActualVersion, @Imei1, @Imei2, @CitValue, @AgingRebootValue, @SnReadStatus, @VersionReadStatus, @Imei1ReadStatus, @Imei2ReadStatus, @WifiMacReadStatus, @CitReadStatus, @AgingRebootReadStatus, @SnJudgment, @VersionJudgment, @CitJudgment, @AgingRebootJudgment, @IdentityDisposition, @IdentityDetail)";
 
             await Task.Run(() =>
             {
@@ -1349,7 +1343,6 @@ CREATE TABLE VerificationParameter (
                             cmd.Parameters.AddWithValue("@Imei2", (object)record.Imei2 ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@CitValue", (object)record.CitValue ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@AgingRebootValue", (object)record.AgingRebootValue ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@AgingResetValue", (object)record.AgingResetValue ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@SnReadStatus", (object)record.SnReadStatus ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@VersionReadStatus", (object)record.VersionReadStatus ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@Imei1ReadStatus", (object)record.Imei1ReadStatus ?? DBNull.Value);
@@ -1357,12 +1350,10 @@ CREATE TABLE VerificationParameter (
                             cmd.Parameters.AddWithValue("@WifiMacReadStatus", (object)record.WifiMacReadStatus ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@CitReadStatus", (object)record.CitReadStatus ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@AgingRebootReadStatus", (object)record.AgingRebootReadStatus ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@AgingResetReadStatus", (object)record.AgingResetReadStatus ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@SnJudgment", (object)record.SnJudgment ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@VersionJudgment", (object)record.VersionJudgment ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@CitJudgment", (object)record.CitJudgment ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@AgingRebootJudgment", (object)record.AgingRebootJudgment ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@AgingResetJudgment", (object)record.AgingResetJudgment ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@IdentityDisposition", (object)record.IdentityDisposition ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@IdentityDetail", (object)record.IdentityDetail ?? DBNull.Value);
                             cmd.ExecuteNonQuery();
@@ -1405,7 +1396,7 @@ CREATE TABLE VerificationParameter (
             EnsureConnectionInitialized();
 
             var sql = @"
-                SELECT Id, SessionId, StickerSN, DeviceSN, WifiMac, ChipId, BoardVersion, ChargeBoardVersion, ExpectedBoardVersion, ExpectedChargeBoardVersion, Result, FailReason, VerifyTime, ExpectedVersion, ActualVersion, Imei1, Imei2, CitValue, AgingRebootValue, AgingResetValue, SnReadStatus, VersionReadStatus, Imei1ReadStatus, Imei2ReadStatus, WifiMacReadStatus, CitReadStatus, AgingRebootReadStatus, AgingResetReadStatus, SnJudgment, VersionJudgment, CitJudgment, AgingRebootJudgment, AgingResetJudgment, IdentityDisposition, IdentityDetail
+                SELECT Id, SessionId, StickerSN, DeviceSN, WifiMac, ChipId, BoardVersion, ChargeBoardVersion, ExpectedBoardVersion, ExpectedChargeBoardVersion, Result, FailReason, VerifyTime, ExpectedVersion, ActualVersion, Imei1, Imei2, CitValue, AgingRebootValue, SnReadStatus, VersionReadStatus, Imei1ReadStatus, Imei2ReadStatus, WifiMacReadStatus, CitReadStatus, AgingRebootReadStatus, SnJudgment, VersionJudgment, CitJudgment, AgingRebootJudgment, IdentityDisposition, IdentityDetail
                 FROM TestRecord WHERE SessionId = @SessionId ORDER BY VerifyTime ASC";
 
             var list = await Task.Run(() =>
@@ -1578,7 +1569,7 @@ CREATE TABLE VerificationParameter (
             EnsureConnectionInitialized();
 
             var sql = @"
-                SELECT Id, SessionId, StickerSN, DeviceSN, WifiMac, ChipId, BoardVersion, ChargeBoardVersion, ExpectedBoardVersion, ExpectedChargeBoardVersion, Result, FailReason, VerifyTime, ExpectedVersion, ActualVersion, Imei1, Imei2, CitValue, AgingRebootValue, AgingResetValue, SnReadStatus, VersionReadStatus, Imei1ReadStatus, Imei2ReadStatus, WifiMacReadStatus, CitReadStatus, AgingRebootReadStatus, AgingResetReadStatus, SnJudgment, VersionJudgment, CitJudgment, AgingRebootJudgment, AgingResetJudgment, IdentityDisposition, IdentityDetail
+                SELECT Id, SessionId, StickerSN, DeviceSN, WifiMac, ChipId, BoardVersion, ChargeBoardVersion, ExpectedBoardVersion, ExpectedChargeBoardVersion, Result, FailReason, VerifyTime, ExpectedVersion, ActualVersion, Imei1, Imei2, CitValue, AgingRebootValue, SnReadStatus, VersionReadStatus, Imei1ReadStatus, Imei2ReadStatus, WifiMacReadStatus, CitReadStatus, AgingRebootReadStatus, SnJudgment, VersionJudgment, CitJudgment, AgingRebootJudgment, IdentityDisposition, IdentityDetail
                 FROM TestRecord WHERE SessionId = @SessionId AND StickerSN = @StickerSN ORDER BY VerifyTime DESC LIMIT 1";
 
             return await Task.Run(() =>

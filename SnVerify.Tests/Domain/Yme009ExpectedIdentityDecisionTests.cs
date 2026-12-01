@@ -227,7 +227,6 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.SoftwareVersion, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.ProductionTest, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Pass));
-            Assert.That(decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.ExpectedIdentity.JudgmentText, Is.EqualTo("FAIL"));
         }
 

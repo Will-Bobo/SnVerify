@@ -82,12 +82,6 @@ namespace SnVerify.Services.Yme009
 
         public string RebootRaw { get; private set; }
 
-        public string ResetJudgment { get; private set; }
-
-        public string ResetReason { get; private set; }
-
-        public string ResetRaw { get; private set; }
-
         public string ExpectedIdentityJudgment { get; private set; }
 
         public string ExpectedIdentityReason { get; private set; }
@@ -247,9 +241,6 @@ namespace SnVerify.Services.Yme009
                 RebootJudgment = Yme009WorkstationText.WaitingItem,
                 RebootReason = string.Empty,
                 RebootRaw = string.Empty,
-                ResetJudgment = Yme009WorkstationText.WaitingItem,
-                ResetReason = string.Empty,
-                ResetRaw = string.Empty,
                 ExpectedIdentityJudgment = Yme009WorkstationText.WaitingItem,
                 ExpectedIdentityReason = string.Empty,
                 Imei1Text = Yme009WorkstationText.NotRead,
@@ -277,9 +268,6 @@ namespace SnVerify.Services.Yme009
             snapshot.RebootJudgment = Item(decision.AgingReboot);
             snapshot.RebootReason = Reason(decision.AgingReboot, decision.AgingRebootReason);
             snapshot.RebootRaw = Show(attributes == null ? null : attributes.AgingReboot);
-            snapshot.ResetJudgment = Item(decision.AgingReset);
-            snapshot.ResetReason = Reason(decision.AgingReset, decision.AgingResetReason);
-            snapshot.ResetRaw = Show(attributes == null ? null : attributes.AgingReset);
             var identity = decision.ExpectedIdentity;
             snapshot.ExpectedIdentityJudgment = identity == null ? string.Empty : identity.JudgmentText;
             snapshot.ExpectedIdentityReason = identity == null ? string.Empty : identity.ReasonText;

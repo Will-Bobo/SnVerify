@@ -33,13 +33,10 @@ namespace SnVerify.Tests.Services
                 CitReadStatus = "Ok",
                 AgingRebootValue = string.Empty,
                 AgingRebootReadStatus = "Missing",
-                AgingResetValue = string.Empty,
-                AgingResetReadStatus = "Missing",
                 SnJudgment = "Fail",
                 VersionJudgment = "Pass",
                 CitJudgment = "Fail",
                 AgingRebootJudgment = "Fail",
-                AgingResetJudgment = "Fail",
                 Result = "FAIL",
                 FailReason = Yme009FailReasonCodes.RequiredValueMissing,
                 VerifyTime = new DateTime(2026, 11, 23, 21, 40, 0)
@@ -137,9 +134,6 @@ namespace SnVerify.Tests.Services
                 CitJudgment = "Fail",
                 AgingRebootReadStatus = "Disconnected",
                 AgingRebootJudgment = "Fail",
-                AgingResetReadStatus = "Ok",
-                AgingResetValue = "1",
-                AgingResetJudgment = "Fail",
                 Result = "FAIL",
                 VerifyTime = new DateTime(2026, 11, 23, 12, 0, 0)
             });
@@ -148,8 +142,6 @@ namespace SnVerify.Tests.Services
             Assert.That(row.VersionReason, Is.EqualTo(Yme009FailReasonCodes.ItemVersionMismatch));
             Assert.That(row.CitReason, Is.EqualTo(Yme009FailReasonCodes.ItemUnrecognized));
             Assert.That(row.AgingRebootReason, Is.EqualTo(Yme009FailReasonCodes.ItemReadFailed));
-            Assert.That(row.AgingResetJudgment, Is.EqualTo("FAIL"));
-            Assert.That(row.AgingResetReason, Is.Empty);
         }
 
         private static TestRecord Row(int id, string stickerSn, DateTime verifyTime)

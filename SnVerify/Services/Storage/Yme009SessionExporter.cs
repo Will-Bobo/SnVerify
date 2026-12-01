@@ -28,7 +28,6 @@ namespace SnVerify.Services.Storage
             "WiFi MAC",
             "产测",
             "重启老化",
-            "恢复出厂老化",
             "设备SN读取状态",
             "软件版本读取状态",
             "IMEI1读取状态",
@@ -36,12 +35,10 @@ namespace SnVerify.Services.Storage
             "WiFi MAC读取状态",
             "产测读取状态",
             "重启老化读取状态",
-            "恢复出厂老化读取状态",
             "SN判定",
             "版本判定",
             "产测判定",
             "重启老化判定",
-            "恢复出厂判定",
             "综合结果",
             "失败原因代码",
             "失败原因",
@@ -153,26 +150,23 @@ namespace SnVerify.Services.Storage
                 WriteRaw(sheet, row, 9, record.WifiMac);
                 WriteRaw(sheet, row, 10, record.CitValue);
                 WriteRaw(sheet, row, 11, record.AgingRebootValue);
-                WriteRaw(sheet, row, 12, record.AgingResetValue);
-                WriteRaw(sheet, row, 13, record.SnReadStatus);
-                WriteRaw(sheet, row, 14, record.VersionReadStatus);
-                WriteRaw(sheet, row, 15, record.Imei1ReadStatus);
-                WriteRaw(sheet, row, 16, record.Imei2ReadStatus);
-                WriteRaw(sheet, row, 17, record.WifiMacReadStatus);
-                WriteRaw(sheet, row, 18, record.CitReadStatus);
-                WriteRaw(sheet, row, 19, record.AgingRebootReadStatus);
-                WriteRaw(sheet, row, 20, record.AgingResetReadStatus);
-                sheet.Cells[row, 21].Value = record.SnJudgment ?? string.Empty;
-                sheet.Cells[row, 22].Value = record.VersionJudgment ?? string.Empty;
-                sheet.Cells[row, 23].Value = record.CitJudgment ?? string.Empty;
-                sheet.Cells[row, 24].Value = record.AgingRebootJudgment ?? string.Empty;
-                sheet.Cells[row, 25].Value = record.AgingResetJudgment ?? string.Empty;
-                sheet.Cells[row, 26].Value = record.Result ?? string.Empty;
-                WriteRaw(sheet, row, 27, record.FailReason);
-                sheet.Cells[row, 28].Value = FailReasonTextResolver.Resolve(record.FailReason);
-                sheet.Cells[row, 29].Value = record.VerifyTime.ToString("yyyy-MM-dd HH:mm:ss");
-                sheet.Cells[row, 30].Value = record.IdentityDisposition ?? string.Empty;
-                sheet.Cells[row, 31].Value = record.IdentityDetail ?? string.Empty;
+                WriteRaw(sheet, row, 12, record.SnReadStatus);
+                WriteRaw(sheet, row, 13, record.VersionReadStatus);
+                WriteRaw(sheet, row, 14, record.Imei1ReadStatus);
+                WriteRaw(sheet, row, 15, record.Imei2ReadStatus);
+                WriteRaw(sheet, row, 16, record.WifiMacReadStatus);
+                WriteRaw(sheet, row, 17, record.CitReadStatus);
+                WriteRaw(sheet, row, 18, record.AgingRebootReadStatus);
+                sheet.Cells[row, 19].Value = record.SnJudgment ?? string.Empty;
+                sheet.Cells[row, 20].Value = record.VersionJudgment ?? string.Empty;
+                sheet.Cells[row, 21].Value = record.CitJudgment ?? string.Empty;
+                sheet.Cells[row, 22].Value = record.AgingRebootJudgment ?? string.Empty;
+                sheet.Cells[row, 23].Value = record.Result ?? string.Empty;
+                WriteRaw(sheet, row, 24, record.FailReason);
+                sheet.Cells[row, 25].Value = FailReasonTextResolver.Resolve(record.FailReason);
+                sheet.Cells[row, 26].Value = record.VerifyTime.ToString("yyyy-MM-dd HH:mm:ss");
+                sheet.Cells[row, 27].Value = record.IdentityDisposition ?? string.Empty;
+                sheet.Cells[row, 28].Value = record.IdentityDetail ?? string.Empty;
             }
         }
 

@@ -45,7 +45,6 @@ namespace SnVerify.Services.Yme009
                 FormatRead(record.WifiMac, record.WifiMacReadStatus),
                 FormatRead(record.CitValue, record.CitReadStatus),
                 FormatRead(record.AgingRebootValue, record.AgingRebootReadStatus),
-                FormatRead(record.AgingResetValue, record.AgingResetReadStatus),
                 FormatJudgment(record.SnJudgment),
                 TextReason(record.SnJudgment, record.SnReadStatus, Yme009FailReasonCodes.ItemSnMismatch),
                 FormatJudgment(record.VersionJudgment),
@@ -54,8 +53,6 @@ namespace SnVerify.Services.Yme009
                 BinaryReason(record.CitJudgment, record.CitReadStatus, record.CitValue),
                 FormatJudgment(record.AgingRebootJudgment),
                 BinaryReason(record.AgingRebootJudgment, record.AgingRebootReadStatus, record.AgingRebootValue),
-                FormatJudgment(record.AgingResetJudgment),
-                BinaryReason(record.AgingResetJudgment, record.AgingResetReadStatus, record.AgingResetValue),
                 record.Result ?? string.Empty,
                 FailReasonTextResolver.Resolve(record.FailReason));
         }
@@ -134,7 +131,6 @@ namespace SnVerify.Services.Yme009
             string wifiMac,
             string citValue,
             string agingRebootValue,
-            string agingResetValue,
             string snJudgment,
             string snReason,
             string versionJudgment,
@@ -143,8 +139,6 @@ namespace SnVerify.Services.Yme009
             string citReason,
             string agingRebootJudgment,
             string agingRebootReason,
-            string agingResetJudgment,
-            string agingResetReason,
             string result,
             string failReason)
         {
@@ -159,7 +153,6 @@ namespace SnVerify.Services.Yme009
             WifiMac = wifiMac ?? string.Empty;
             CitValue = citValue ?? string.Empty;
             AgingRebootValue = agingRebootValue ?? string.Empty;
-            AgingResetValue = agingResetValue ?? string.Empty;
             SnJudgment = snJudgment ?? string.Empty;
             SnReason = snReason ?? string.Empty;
             VersionJudgment = versionJudgment ?? string.Empty;
@@ -168,8 +161,6 @@ namespace SnVerify.Services.Yme009
             CitReason = citReason ?? string.Empty;
             AgingRebootJudgment = agingRebootJudgment ?? string.Empty;
             AgingRebootReason = agingRebootReason ?? string.Empty;
-            AgingResetJudgment = agingResetJudgment ?? string.Empty;
-            AgingResetReason = agingResetReason ?? string.Empty;
             Result = result ?? string.Empty;
             FailReason = failReason ?? string.Empty;
         }
@@ -196,8 +187,6 @@ namespace SnVerify.Services.Yme009
 
         public string AgingRebootValue { get; }
 
-        public string AgingResetValue { get; }
-
         public string SnJudgment { get; }
 
         public string SnReason { get; }
@@ -213,10 +202,6 @@ namespace SnVerify.Services.Yme009
         public string AgingRebootJudgment { get; }
 
         public string AgingRebootReason { get; }
-
-        public string AgingResetJudgment { get; }
-
-        public string AgingResetReason { get; }
 
         public string Result { get; }
 

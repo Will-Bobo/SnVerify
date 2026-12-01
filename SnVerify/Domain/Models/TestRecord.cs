@@ -104,9 +104,6 @@ namespace SnVerify.Domain.Models
         /// <summary>YME009 重启老化原始值。命令未成功时为 null。</summary>
         public string AgingRebootValue { get; set; }
 
-        /// <summary>YME009 恢复出厂老化原始值。命令未成功时为 null。</summary>
-        public string AgingResetValue { get; set; }
-
         public string SnReadStatus { get; set; }
 
         public string VersionReadStatus { get; set; }
@@ -121,8 +118,6 @@ namespace SnVerify.Domain.Models
 
         public string AgingRebootReadStatus { get; set; }
 
-        public string AgingResetReadStatus { get; set; }
-
         public string SnJudgment { get; set; }
 
         public string VersionJudgment { get; set; }
@@ -130,8 +125,6 @@ namespace SnVerify.Domain.Models
         public string CitJudgment { get; set; }
 
         public string AgingRebootJudgment { get; set; }
-
-        public string AgingResetJudgment { get; set; }
 
         /// <summary>YME009 身份校验状态。旧记录和其他产品保持 null，不解释成未启用。</summary>
         public string IdentityDisposition { get; set; }

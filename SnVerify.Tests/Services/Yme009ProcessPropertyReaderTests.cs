@@ -25,7 +25,8 @@ namespace SnVerify.Tests.Services
 
             var raw = await reader.ReadAsync(connection, CancellationToken.None);
 
-            Assert.That(runner.Arguments, Has.Count.EqualTo(8));
+            Assert.That(runner.Arguments, Has.Count.EqualTo(7));
+            Assert.That(string.Join("\n", runner.Arguments), Does.Not.Contain("persist.sys.yl.aging.reset"));
             for (var i = 0; i < Yme009AttributeCatalog.All.Count; i++)
             {
                 var key = Yme009AttributeCatalog.All[i].PropertyKey;
@@ -35,7 +36,7 @@ namespace SnVerify.Tests.Services
             }
 
             Assert.That(raw.DeviceSn.Output, Is.EqualTo(Yme009AttributeCatalog.DeviceSnKey));
-            Assert.That(raw.AgingReset.CommandSucceeded, Is.True);
+            Assert.That(raw.AgingReboot.CommandSucceeded, Is.True);
         }
 
         [Test]
@@ -44,14 +45,15 @@ namespace SnVerify.Tests.Services
             var runner = new ScriptRunner();
             runner.Results.Enqueue(ProcessExecutionResult.Failure("boom"));
             runner.Results.Enqueue(ProcessExecutionResult.Timeout());
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < 5; i++)
                 runner.Results.Enqueue(ProcessExecutionResult.Success("1\r\n"));
             var query = new ScriptQuery { Next = new Yme009AdbQueryResult(true, new[] { new Yme009AdbDevice("SER", "device", "9") }) };
             var reader = CreateReader(runner, query);
 
             var raw = await reader.ReadAsync(Formal(), CancellationToken.None);
 
-            Assert.That(runner.Arguments, Has.Count.EqualTo(8));
+            Assert.That(runner.Arguments, Has.Count.EqualTo(7));
+            Assert.That(string.Join("\n", runner.Arguments), Does.Not.Contain("persist.sys.yl.aging.reset"));
             Assert.That(query.Calls, Is.EqualTo(1));
             Assert.That(raw.DeviceSn.CommandSucceeded, Is.False);
             Assert.That(raw.DeviceSn.FailureStatus, Is.EqualTo(Yme009ReadStatus.CommandFailed));
@@ -75,7 +77,7 @@ namespace SnVerify.Tests.Services
             Assert.That(query.Calls, Is.EqualTo(0));
             Assert.That(raw.DeviceSn.FailureStatus, Is.EqualTo(Yme009ReadStatus.Disconnected));
             Assert.That(raw.SoftwareVersion.FailureStatus, Is.EqualTo(Yme009ReadStatus.Disconnected));
-            Assert.That(raw.AgingReset.FailureStatus, Is.EqualTo(Yme009ReadStatus.Disconnected));
+            Assert.That(raw.AgingReboot.FailureStatus, Is.EqualTo(Yme009ReadStatus.Disconnected));
         }
 
         [Test]

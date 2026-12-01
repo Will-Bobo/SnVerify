@@ -222,7 +222,6 @@ CREATE TABLE TestRecord (
     Imei2 TEXT,
     CitValue TEXT,
     AgingRebootValue TEXT,
-    AgingResetValue TEXT,
     SnReadStatus TEXT,
     VersionReadStatus TEXT,
     Imei1ReadStatus TEXT,
@@ -230,12 +229,10 @@ CREATE TABLE TestRecord (
     WifiMacReadStatus TEXT,
     CitReadStatus TEXT,
     AgingRebootReadStatus TEXT,
-    AgingResetReadStatus TEXT,
     SnJudgment TEXT,
     VersionJudgment TEXT,
     CitJudgment TEXT,
-    AgingRebootJudgment TEXT,
-    AgingResetJudgment TEXT
+    AgingRebootJudgment TEXT
 );";
                     command.ExecuteNonQuery();
                     command.CommandText = "INSERT INTO TestRecord (SessionId, StickerSN, Result, VerifyTime) VALUES (1, 'OLD', 'PASS', '2026-11-25 10:00:00')";

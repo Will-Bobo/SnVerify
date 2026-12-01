@@ -55,7 +55,6 @@ namespace SnVerify.Services.Yme009
                 Imei2 = TextValue(attributes.Imei2),
                 CitValue = BinaryValue(attributes.ProductionTest),
                 AgingRebootValue = BinaryValue(attributes.AgingReboot),
-                AgingResetValue = BinaryValue(attributes.AgingReset),
                 Result = decision.Result,
                 FailReason = decision.FailReason,
                 VerifyTime = verifyTime,
@@ -66,12 +65,10 @@ namespace SnVerify.Services.Yme009
                 WifiMacReadStatus = attributes.WifiMac.Status.ToString(),
                 CitReadStatus = attributes.ProductionTest.Status.ToString(),
                 AgingRebootReadStatus = attributes.AgingReboot.Status.ToString(),
-                AgingResetReadStatus = attributes.AgingReset.Status.ToString(),
                 SnJudgment = decision.DeviceSn.ToString(),
                 VersionJudgment = decision.SoftwareVersion.ToString(),
                 CitJudgment = decision.ProductionTest.ToString(),
                 AgingRebootJudgment = decision.AgingReboot.ToString(),
-                AgingResetJudgment = decision.AgingReset.ToString(),
                 IdentityDisposition = decision.ExpectedIdentity == null ? null : decision.ExpectedIdentity.Disposition.ToString(),
                 IdentityDetail = decision.ExpectedIdentity == null ? null : decision.ExpectedIdentity.Detail
             };
@@ -124,7 +121,6 @@ namespace SnVerify.Services.Yme009
                 + Environment.NewLine + Field("WiFi MAC", attributes.WifiMac)
                 + Environment.NewLine + Item("产测结果", attributes.ProductionTest, decision.ProductionTest, decision.ProductionTestReason)
                 + Environment.NewLine + Item("重启老化", attributes.AgingReboot, decision.AgingReboot, decision.AgingRebootReason)
-                + Environment.NewLine + Item("恢复出厂老化", attributes.AgingReset, decision.AgingReset, decision.AgingResetReason)
                 + IdentityLine(decision)
                 + Environment.NewLine + "综合=" + overall
                 + Environment.NewLine + saveText;

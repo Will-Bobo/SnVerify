@@ -3,7 +3,7 @@ using System;
 namespace SnVerify.Domain.Product
 {
     /// <summary>
-    /// 把八项原始读取结果分类为字段状态。不连接设备，不给出综合 PASS / FAIL。
+    /// 把七项原始读取结果分类为字段状态。不连接设备，不给出综合 PASS / FAIL。
     /// </summary>
     public static class Yme009AttributeParser
     {
@@ -19,8 +19,7 @@ namespace SnVerify.Domain.Product
                 ParseField(Yme009FieldKind.Imei2, raw.Imei2),
                 ParseField(Yme009FieldKind.WifiMac, raw.WifiMac),
                 ParseField(Yme009FieldKind.ProductionTest, raw.ProductionTest),
-                ParseField(Yme009FieldKind.AgingReboot, raw.AgingReboot),
-                ParseField(Yme009FieldKind.AgingReset, raw.AgingReset));
+                ParseField(Yme009FieldKind.AgingReboot, raw.AgingReboot));
         }
 
         public static string StripTrailingLineEndings(string value)

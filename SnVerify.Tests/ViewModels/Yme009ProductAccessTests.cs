@@ -252,16 +252,13 @@ namespace SnVerify.Tests.ViewModels
                     new Yme009ParsedField(Yme009FieldKind.Imei2, Yme009ReadStatus.Ok, "222222222222222"),
                     new Yme009ParsedField(Yme009FieldKind.WifiMac, Yme009ReadStatus.Ok, "AA:BB:CC:DD:EE:FF"),
                     new Yme009ParsedField(Yme009FieldKind.ProductionTest, Yme009ReadStatus.Ok, "1"),
-                    new Yme009ParsedField(Yme009FieldKind.AgingReboot, Yme009ReadStatus.Ok, "1"),
-                    new Yme009ParsedField(Yme009FieldKind.AgingReset, Yme009ReadStatus.Ok, "1")),
+                    new Yme009ParsedField(Yme009FieldKind.AgingReboot, Yme009ReadStatus.Ok, "1")),
                 "PASS",
                 null,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Pass,
-                Yme009ItemJudgment.Pass,
-                null,
                 null,
                 null,
                 null,
@@ -680,8 +677,7 @@ namespace SnVerify.Tests.ViewModels
                 SnJudgment = "Pass",
                 VersionJudgment = "Pass",
                 CitJudgment = "Pass",
-                AgingRebootJudgment = "Pass",
-                AgingResetJudgment = "Pass"
+                AgingRebootJudgment = "Pass"
             };
         }
 

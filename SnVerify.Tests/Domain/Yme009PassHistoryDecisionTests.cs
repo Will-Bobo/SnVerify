@@ -20,7 +20,6 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.DeviceSn, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.ProductionTest, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Pass));
-            Assert.That(decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.SoftwareVersion, Is.EqualTo(Yme009ItemJudgment.Pass));
         }
 
@@ -56,7 +55,6 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.ProductionTest, Is.EqualTo(Yme009ItemJudgment.Fail));
             Assert.That(decision.DeviceSn, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(decision.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Pass));
-            Assert.That(decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
         }
 
         [Test]
@@ -119,7 +117,7 @@ namespace SnVerify.Tests.Domain
         public void Should_FailQuery_When_HistoryQueryFailsAndSnMatches()
         {
             var judged = Yme009AttributeSamples.Decide(new Yme009RawBuilder()
-                .AgingReset(Yme009FieldRaw.Succeeded("0"))
+                .ProductionTest(Yme009FieldRaw.Succeeded("0"))
                 .Build());
 
             var decision = Yme009PassHistoryDecision.Apply(judged, "SN1", Yme009PassHistoryQueryDisposition.QueryFailed);
@@ -130,7 +128,7 @@ namespace SnVerify.Tests.Domain
             Assert.That(decision.Bucket, Is.EqualTo(Yme009StatisticBucket.ReadException));
             Assert.That(Yme009FailReasonCodes.IsReadException(decision.FailReason), Is.True);
             Assert.That(Yme009FailReasonCodes.IsBusiness(decision.FailReason), Is.False);
-            Assert.That(decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Fail));
+            Assert.That(decision.ProductionTest, Is.EqualTo(Yme009ItemJudgment.Fail));
             Assert.That(decision.DeviceSn, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(FailReasonTextResolver.Resolve(decision.FailReason), Is.EqualTo(Yme009FailReasonCodes.PassHistoryQueryFailText));
         }

@@ -141,17 +141,15 @@ namespace SnVerify.Tests.Services
             var decision = Yme009InspectionDecision.Judged(
                 Attributes(Ok(Yme009FieldKind.DeviceSn, "D"), Ok(Yme009FieldKind.SoftwareVersion, "V"),
                     Empty(Yme009FieldKind.Imei1), Empty(Yme009FieldKind.Imei2), Empty(Yme009FieldKind.WifiMac),
-                    Empty(Yme009FieldKind.ProductionTest), Empty(Yme009FieldKind.AgingReboot), Empty(Yme009FieldKind.AgingReset)),
+                    Empty(Yme009FieldKind.ProductionTest), Empty(Yme009FieldKind.AgingReboot)),
                 "FAIL",
                 Yme009FailReasonCodes.RequiredValueMissing,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Fail,
                 Yme009ItemJudgment.Fail,
-                Yme009ItemJudgment.Fail,
                 null,
                 null,
-                Yme009FailReasonCodes.ItemUntested,
                 Yme009FailReasonCodes.ItemUntested,
                 Yme009FailReasonCodes.ItemUntested);
             var result = new Yme009RoundResult(
@@ -226,19 +224,16 @@ namespace SnVerify.Tests.Services
                     Ok(Yme009FieldKind.Imei2, "2"),
                     Ok(Yme009FieldKind.WifiMac, "M"),
                     Ok(Yme009FieldKind.ProductionTest, "0"),
-                    Ok(Yme009FieldKind.AgingReboot, "1"),
-                    Ok(Yme009FieldKind.AgingReset, "1")),
+                    Ok(Yme009FieldKind.AgingReboot, "1")),
                 "FAIL",
                 Yme009FailReasonCodes.CitFail,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Fail,
                 Yme009ItemJudgment.Pass,
-                Yme009ItemJudgment.Pass,
                 null,
                 null,
                 Yme009FailReasonCodes.ItemTestFailed,
-                null,
                 null);
             var snapshot = SnapshotOf(decision);
             var display = Present(snapshot);
@@ -359,16 +354,13 @@ namespace SnVerify.Tests.Services
                     Ok(Yme009FieldKind.Imei2, imei2),
                     Ok(Yme009FieldKind.WifiMac, mac),
                     Ok(Yme009FieldKind.ProductionTest, "1"),
-                    Ok(Yme009FieldKind.AgingReboot, "1"),
-                    Ok(Yme009FieldKind.AgingReset, "1")),
+                    Ok(Yme009FieldKind.AgingReboot, "1")),
                 "PASS",
                 null,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Pass,
                 Yme009ItemJudgment.Pass,
-                Yme009ItemJudgment.Pass,
-                null,
                 null,
                 null,
                 null,
@@ -392,10 +384,9 @@ namespace SnVerify.Tests.Services
             Yme009ParsedField imei2,
             Yme009ParsedField mac,
             Yme009ParsedField cit,
-            Yme009ParsedField reboot,
-            Yme009ParsedField reset)
+            Yme009ParsedField reboot)
         {
-            return new Yme009ParsedAttributes(device, version, imei1, imei2, mac, cit, reboot, reset);
+            return new Yme009ParsedAttributes(device, version, imei1, imei2, mac, cit, reboot);
         }
     }
 }

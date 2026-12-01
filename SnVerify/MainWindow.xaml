@@ -1201,7 +1201,7 @@
 
                     <Border Grid.Row="5" Margin="0,8,0,0" Background="#F8F8F8" BorderBrush="#DDDDDD" BorderThickness="1" CornerRadius="4" Padding="8,6"
                             Visibility="{Binding ShowYme009Workstation, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <UniformGrid Columns="6">
+                        <UniformGrid Columns="5">
                             <Border Margin="4" Padding="6" BorderBrush="#DDDDDD" BorderThickness="1" CornerRadius="4">
                                 <StackPanel>
                                     <TextBlock Text="SN 一致性" FontWeight="Bold" HorizontalAlignment="Center"/>
@@ -1228,13 +1228,6 @@
                                     <TextBlock Text="重启老化" FontWeight="Bold" HorizontalAlignment="Center"/>
                                     <TextBlock Text="{Binding Yme009RebootJudgment}" Style="{StaticResource ItemJudgmentStyle}"/>
                                     <TextBlock Text="{Binding Yme009RebootReason}" TextWrapping="Wrap" Foreground="#8B0000" HorizontalAlignment="Center"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Margin="4" Padding="6" BorderBrush="#DDDDDD" BorderThickness="1" CornerRadius="4">
-                                <StackPanel>
-                                    <TextBlock Text="恢复出厂设置老化" FontWeight="Bold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
-                                    <TextBlock Text="{Binding Yme009ResetJudgment}" Style="{StaticResource ItemJudgmentStyle}"/>
-                                    <TextBlock Text="{Binding Yme009ResetReason}" TextWrapping="Wrap" Foreground="#8B0000" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                             <Border Margin="4" Padding="6" BorderBrush="#DDDDDD" BorderThickness="1" CornerRadius="4">

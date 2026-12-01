@@ -1,3 +1,4 @@
+using System.IO;
 using NUnit.Framework;
 using SnVerify.Domain.Product;
 
@@ -7,9 +8,9 @@ namespace SnVerify.Tests.Domain
     public class Yme009AttributeParserTests
     {
         [Test]
-        public void Should_DefineExactlyEightAttributes_When_CatalogIsRead()
+        public void Should_DefineExactlySevenAttributes_When_CatalogIsRead()
         {
-            Assert.That(Yme009AttributeCatalog.All, Has.Count.EqualTo(8));
+            Assert.That(Yme009AttributeCatalog.All, Has.Count.EqualTo(7));
             Assert.That(Yme009AttributeCatalog.All[0].PropertyKey, Is.EqualTo("sys.skyroam.osi.sn"));
             Assert.That(Yme009AttributeCatalog.All[0].Role, Is.EqualTo(Yme009FieldRole.RequiredText));
             Assert.That(Yme009AttributeCatalog.All[1].PropertyKey, Is.EqualTo("ro.build.display.id"));
@@ -24,10 +25,26 @@ namespace SnVerify.Tests.Domain
             Assert.That(Yme009AttributeCatalog.All[5].Role, Is.EqualTo(Yme009FieldRole.RequiredBinary));
             Assert.That(Yme009AttributeCatalog.All[6].PropertyKey, Is.EqualTo("persist.sys.yl.aging.reboot"));
             Assert.That(Yme009AttributeCatalog.All[6].Role, Is.EqualTo(Yme009FieldRole.RequiredBinary));
-            Assert.That(Yme009AttributeCatalog.All[7].PropertyKey, Is.EqualTo("persist.sys.yl.aging.reset"));
-            Assert.That(Yme009AttributeCatalog.All[7].Role, Is.EqualTo(Yme009FieldRole.RequiredBinary));
+            Assert.That(
+                Yme009AttributeCatalog.All,
+                Has.None.Matches<Yme009AttributeDefinition>(item => item.PropertyKey == "persist.sys.yl.aging.reset"));
             Assert.That(Yme009AttributeCatalog.All[2].ParticipatesInJudgment, Is.False);
             Assert.That(Yme009AttributeCatalog.All[0].ParticipatesInJudgment, Is.True);
+        }
+
+        [Test]
+        public void Should_NotShowFactoryResetCard_When_WorkstationLayoutIsRead()
+        {
+            var root = Path.GetFullPath(Path.Combine(
+                TestContext.CurrentContext.TestDirectory,
+                "..",
+                "..",
+                "..",
+                ".."));
+            var xaml = File.ReadAllText(Path.Combine(root, "SnVerify", "MainWindow.xaml"));
+
+            Assert.That(xaml, Does.Not.Contain("恢复出厂设置老化"));
+            Assert.That(xaml, Does.Contain("重启老化"));
         }
 
         [Test]
@@ -42,7 +59,6 @@ namespace SnVerify.Tests.Domain
             AssertField(parsed.WifiMac, Yme009ReadStatus.Ok, "AA:BB", Yme009FieldRole.Information);
             AssertField(parsed.ProductionTest, Yme009ReadStatus.Ok, "1", Yme009FieldRole.RequiredBinary);
             AssertField(parsed.AgingReboot, Yme009ReadStatus.Ok, "1", Yme009FieldRole.RequiredBinary);
-            AssertField(parsed.AgingReset, Yme009ReadStatus.Ok, "1", Yme009FieldRole.RequiredBinary);
         }
 
         [Test]
@@ -108,14 +124,13 @@ namespace SnVerify.Tests.Domain
         {
             var parsed = Yme009AttributeParser.Parse(new Yme009RawBuilder()
                 .AgingReboot(Yme009FieldRaw.Succeeded("2"))
-                .AgingReset(Yme009FieldRaw.Succeeded(" 1"))
+                .ProductionTest(Yme009FieldRaw.Succeeded(" 1"))
                 .Build());
 
             Assert.That(parsed.AgingReboot.Status, Is.EqualTo(Yme009ReadStatus.ProtocolInvalid));
             Assert.That(parsed.AgingReboot.Text, Is.EqualTo("2"));
-            Assert.That(parsed.AgingReset.Status, Is.EqualTo(Yme009ReadStatus.ProtocolInvalid));
-            Assert.That(parsed.AgingReset.Text, Is.EqualTo(" 1"));
-            Assert.That(parsed.ProductionTest.Status, Is.EqualTo(Yme009ReadStatus.Ok));
+            Assert.That(parsed.ProductionTest.Status, Is.EqualTo(Yme009ReadStatus.ProtocolInvalid));
+            Assert.That(parsed.ProductionTest.Text, Is.EqualTo(" 1"));
             Assert.That(parsed.DeviceSn.Status, Is.EqualTo(Yme009ReadStatus.Ok));
         }
 
@@ -166,7 +181,7 @@ namespace SnVerify.Tests.Domain
             Assert.That(parsed.Imei2.Status, Is.EqualTo(Yme009ReadStatus.Ok));
             Assert.That(parsed.Imei2.Text, Is.EqualTo("IMEI2"));
             Assert.That(parsed.AgingReboot.Status, Is.EqualTo(Yme009ReadStatus.Ok));
-            Assert.That(parsed.AgingReset.Text, Is.EqualTo("1"));
+            Assert.That(parsed.AgingReboot.Text, Is.EqualTo("1"));
         }
 
         [Test]

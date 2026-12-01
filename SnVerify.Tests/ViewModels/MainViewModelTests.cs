@@ -1100,13 +1100,19 @@ namespace SnVerify.Tests.ViewModels
 
             string validationMessage = null;
             _orderNameValidatorMock.Setup(v => v.Validate(orderId, out validationMessage)).Returns(true);
+            var sessionStarted = 0;
             _sessionLifecycleServiceMock
                 .Setup(s => s.CreateAndStartSession(orderId, orderId, projectId, It.IsAny<string>()))
-                .Returns(sessionId);
+                .Returns(() =>
+                {
+                    Interlocked.Exchange(ref sessionStarted, 1);
+                    return sessionId;
+                });
             _sessionLifecycleServiceMock
-                .SetupSequence(s => s.Snapshot)
-                .Returns(SessionSnapshot.Idle())
-                .Returns(SessionSnapshot.Active(sessionId, orderId, startTime));
+                .Setup(s => s.Snapshot)
+                .Returns(() => sessionStarted == 0
+                    ? SessionSnapshot.Idle()
+                    : SessionSnapshot.Active(sessionId, orderId, startTime));
             _flowServiceFactoryMock
                 .Setup(f => f.Create(sessionId, orderId, It.IsAny<string>()))
                 .Returns(_verificationFlowServiceMock.Object);

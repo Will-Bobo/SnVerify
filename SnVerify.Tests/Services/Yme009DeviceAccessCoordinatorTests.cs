@@ -661,7 +661,6 @@ namespace SnVerify.Tests.Services
             Assert.That(result.Decision.ProductionTest, Is.EqualTo(Yme009ItemJudgment.Fail));
             Assert.That(result.Decision.DeviceSn, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(result.Decision.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Pass));
-            Assert.That(result.Decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(result.Decision.SoftwareVersion, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(result.RecordSaved, Is.True);
             Assert.That(snapshot.PrimaryReason, Is.EqualTo("设备SN已经检验"));
@@ -862,7 +861,6 @@ namespace SnVerify.Tests.Services
             Assert.That(result.Decision.SoftwareVersion, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(result.Decision.ProductionTest, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(result.Decision.AgingReboot, Is.EqualTo(Yme009ItemJudgment.Pass));
-            Assert.That(result.Decision.AgingReset, Is.EqualTo(Yme009ItemJudgment.Pass));
             Assert.That(result.Decision.ExpectedIdentity.JudgmentText, Is.EqualTo("未执行"));
             Assert.That(snapshot.ExpectedIdentityJudgment, Is.EqualTo("未执行"));
             Assert.That(snapshot.ExpectedIdentityReason, Is.Empty);

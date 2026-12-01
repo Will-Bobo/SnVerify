@@ -11,7 +11,6 @@ namespace SnVerify.Tests.Domain
         private Yme009FieldRaw _wifiMac = Yme009FieldRaw.Succeeded("AA:BB");
         private Yme009FieldRaw _productionTest = Yme009FieldRaw.Succeeded("1");
         private Yme009FieldRaw _agingReboot = Yme009FieldRaw.Succeeded("1");
-        private Yme009FieldRaw _agingReset = Yme009FieldRaw.Succeeded("1");
 
         public Yme009RawBuilder DeviceSn(Yme009FieldRaw raw)
         {
@@ -55,12 +54,6 @@ namespace SnVerify.Tests.Domain
             return this;
         }
 
-        public Yme009RawBuilder AgingReset(Yme009FieldRaw raw)
-        {
-            _agingReset = raw;
-            return this;
-        }
-
         public Yme009RawAttributeSet Build()
         {
             return new Yme009RawAttributeSet(
@@ -70,8 +63,7 @@ namespace SnVerify.Tests.Domain
                 _imei2,
                 _wifiMac,
                 _productionTest,
-                _agingReboot,
-                _agingReset);
+                _agingReboot);
         }
     }
 

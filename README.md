@@ -13,7 +13,7 @@ SnVerify 是一套 Windows 桌面上位机，用于产线工位核对设备身�
 | SOLTAG25 | Legacy | 核对外壳条码与设备序列号，并比对 Android 版本 | 通过 ADB 读取设备 SN 和 Android 版本。按全库历史 PASS 绑定关系判定贴纸 SN 与设备 SN。SN 关系通过后，再比对会话中的目标 Android 版本 |
 | KM001 | Phase3 | 在项目和订单范围内核对 SN、芯片和版本 | 通过 ADB 聚合命令读取设备信息。比对扫码 SN 与设备 SN，并在「项目名 + 订单号」的 PASS 记录中检查 SN 是否重复。芯片 ID 须以 `F50` 开头，并在同一范围内查重。按已填写的目标比对 Android、主板和充电板版本。读取并记录 WiFi MAC，MAC 不参与判定 |
 | KM008 | Phase3 | 在项目和订单范围内核对 SN 和 Android 版本 | 使用与 KM001 不同的聚合解析，读取 Android 版本、设备 SN 和 WiFi MAC。执行 SN 匹配、SN 的 PASS 查重和 Android 版本比对。展示并导出 WiFi MAC。不校验芯片 ID、主板版本和充电板版本 |
-| YME009 | Independent | 包装前核验设备身份、软件版本，以及设备上已有的产测和老化结果 | 在 30 秒的 CDC 窗口内确认目标设备，经串口 AT 打开 ADB，就绪后读取属性。五项均通过才为 PASS：设备 SN、软件版本、产测、重启老化、恢复出厂老化。同时读取 IMEI1、IMEI2 和 WiFi MAC，这三项不参与综合判定。同一项目和订单的目标软件版本必须一致。每次完成检测新增一条记录 |
+| YME009 | Independent | 包装前核验设备身份、软件版本，以及设备上已有的产测和重启老化结果 | 在 30 秒的 CDC 窗口内确认目标设备，经串口 AT 打开 ADB，就绪后读取属性。四项均通过才为 PASS：设备 SN、软件版本、产测、重启老化。不读取恢复出厂老化。同时读取 IMEI1、IMEI2 和 WiFi MAC，这三项不参与综合判定。同一项目和订单的目标软件版本必须一致。每次完成检测新增一条记录 |
 
 SOLTAG25 由 `ProcessCoordinator.StartVerificationAsync` 执行。KM001 和 KM008 由 `ProcessCoordinator.ProcessScanAsync` 进入 `RulePipelineExecutor`。YME009 由 `Yme009RoundCoordinator` 执行，不进入上述两条流程。
 

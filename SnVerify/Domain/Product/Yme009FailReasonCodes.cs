@@ -9,7 +9,6 @@ namespace SnVerify.Domain.Product
         public const string VersionMismatch = "YME009_VERSION_MISMATCH";
         public const string CitFail = "YME009_CIT_FAIL";
         public const string AgingRebootFail = "YME009_AGING_REBOOT_FAIL";
-        public const string AgingResetFail = "YME009_AGING_RESET_FAIL";
         public const string ReadFail = "YME009_READ_FAIL";
         public const string ProtocolInvalid = "YME009_PROTOCOL_INVALID";
         public const string RequiredValueMissing = "YME009_REQUIRED_VALUE_MISSING";
@@ -20,7 +19,6 @@ namespace SnVerify.Domain.Product
         public const string VersionMismatchText = "软件版本与目标版本不一致";
         public const string CitFailText = "产测结果未通过";
         public const string AgingRebootFailText = "重启老化结果未通过";
-        public const string AgingResetFailText = "恢复出厂老化结果未通过";
         public const string ReadFailText = "设备读取失败";
         public const string ProtocolInvalidText = "产测或老化数据无法识别";
         public const string RequiredValueMissingText = "必要判定数据缺失";
@@ -39,7 +37,6 @@ namespace SnVerify.Domain.Product
                 || failReason == VersionMismatch
                 || failReason == CitFail
                 || failReason == AgingRebootFail
-                || failReason == AgingResetFail
                 || failReason == SnDuplicate;
         }
 

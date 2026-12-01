@@ -428,9 +428,6 @@ namespace SnVerify.ViewModels
         private string _yme009RebootJudgment = Yme009WorkstationText.WaitingItem;
         private string _yme009RebootReason = string.Empty;
         private string _yme009RebootRaw = string.Empty;
-        private string _yme009ResetJudgment = Yme009WorkstationText.WaitingItem;
-        private string _yme009ResetReason = string.Empty;
-        private string _yme009ResetRaw = string.Empty;
         private string _yme009ExpectedIdentityJudgment = Yme009WorkstationText.WaitingItem;
         private string _yme009ExpectedIdentityReason = string.Empty;
         private string _yme009Imei1Text = Yme009WorkstationText.NotRead;
@@ -499,9 +496,6 @@ namespace SnVerify.ViewModels
         public string Yme009RebootJudgment => _yme009RebootJudgment ?? string.Empty;
         public string Yme009RebootReason => _yme009RebootReason ?? string.Empty;
         public string Yme009RebootRaw => _yme009RebootRaw ?? string.Empty;
-        public string Yme009ResetJudgment => _yme009ResetJudgment ?? string.Empty;
-        public string Yme009ResetReason => _yme009ResetReason ?? string.Empty;
-        public string Yme009ResetRaw => _yme009ResetRaw ?? string.Empty;
         public string Yme009ExpectedIdentityJudgment => _yme009ExpectedIdentityJudgment ?? string.Empty;
         public string Yme009ExpectedIdentityReason => _yme009ExpectedIdentityReason ?? string.Empty;
         public string Yme009Imei1Text => _yme009Imei1Text ?? string.Empty;
@@ -2828,9 +2822,6 @@ namespace SnVerify.ViewModels
             _yme009RebootJudgment = snapshot.RebootJudgment ?? string.Empty;
             _yme009RebootReason = snapshot.RebootReason ?? string.Empty;
             _yme009RebootRaw = snapshot.RebootRaw ?? string.Empty;
-            _yme009ResetJudgment = snapshot.ResetJudgment ?? string.Empty;
-            _yme009ResetReason = snapshot.ResetReason ?? string.Empty;
-            _yme009ResetRaw = snapshot.ResetRaw ?? string.Empty;
             _yme009ExpectedIdentityJudgment = snapshot.ExpectedIdentityJudgment ?? string.Empty;
             _yme009ExpectedIdentityReason = snapshot.ExpectedIdentityReason ?? string.Empty;
             _yme009Imei1Text = snapshot.Imei1Text ?? string.Empty;
@@ -2860,9 +2851,6 @@ namespace SnVerify.ViewModels
             OnPropertyChanged(nameof(Yme009RebootJudgment));
             OnPropertyChanged(nameof(Yme009RebootReason));
             OnPropertyChanged(nameof(Yme009RebootRaw));
-            OnPropertyChanged(nameof(Yme009ResetJudgment));
-            OnPropertyChanged(nameof(Yme009ResetReason));
-            OnPropertyChanged(nameof(Yme009ResetRaw));
             OnPropertyChanged(nameof(Yme009ExpectedIdentityJudgment));
             OnPropertyChanged(nameof(Yme009ExpectedIdentityReason));
             OnPropertyChanged(nameof(Yme009Imei1Text));
