@@ -53,7 +53,7 @@ namespace SnVerify.Services.Yme009
     }
 
     /// <summary>
-    /// YME009 专属轮次。设备接入成功后读取八项属性、复用综合判定并保存新记录，然后关闭 ADB 并清理。
+    /// YME009 专属轮次。设备接入成功后读取八项属性、复用综合判定并保存新记录，然后清理连接。轮次结束不发送 ADB 关闭 AT。
     /// </summary>
     public sealed class Yme009RoundCoordinator : IYme009RoundCoordinator
     {
@@ -123,29 +123,7 @@ namespace SnVerify.Services.Yme009
                 var close = Yme009CloseAttempt.NotAttempted();
                 try
                 {
-                    var identityAvailable = access.Connection != null
-                        && !access.Connection.IsRevoked
-                        && access.Connection.IdentityKey.Length > 0;
-                    var preferFormal = access.Connection != null
-                        && Yme009AdbClosePolicy.PreferFormalContext(access.Connection.Stage == Yme009ConnectionStage.Formal);
-                    if (Yme009AdbClosePolicy.ShouldAttemptClose(access.Stop, access.AtConfirmed, identityAvailable))
-                    {
-                        _logging.LogInfo(preferFormal
-                            ? "YME009 使用正式连接上下文尽力关闭 ADB。"
-                            : "YME009 使用临时设备身份上下文尽力关闭 ADB。");
-                        close = await _access.TryCloseAsync(CancellationToken.None).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        _logging.LogInfo(Yme009AccessLog.Line(
-                            _scope,
-                            "关闭策略未进入发送。停止=" + access.Stop + "，AT已确认=" + access.AtConfirmed + "，身份可用=" + identityAvailable));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logging.LogError(Yme009AccessLog.Line(_scope, "关闭结果=Failed。关闭尝试抛出异常，接入结果保持不变。"), ex);
-                    close = new Yme009CloseAttempt(Yme009CloseDisposition.Failed, Yme009AtResult.Uncertain, ex.Message);
+                    // 产品轮次不自动发送 ADB 关闭 AT。开启阶段打开的串口已由当次交换释放。
                 }
                 finally
                 {

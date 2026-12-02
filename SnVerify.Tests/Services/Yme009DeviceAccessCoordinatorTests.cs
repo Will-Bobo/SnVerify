@@ -54,7 +54,7 @@ namespace SnVerify.Tests.Services
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
             Assert.That(result.Access.Connection.Stage, Is.EqualTo(Yme009ConnectionStage.Formal));
             Assert.That(result.Access.Connection.TransportId, Is.EqualTo("9"));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(result.CleanedUp, Is.True);
             Assert.That(result.Access.Connection.IsRevoked, Is.True);
             Assert.That(harness.Coordinator.IsObserving, Is.False);
@@ -91,7 +91,7 @@ namespace SnVerify.Tests.Services
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AssociationFailed));
             Assert.That(result.Access.FormalContextDelivered, Is.False);
             Assert.That(result.Access.Connection.TransportId, Is.Empty);
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AssociationFailed));
             Assert.That(string.Join("\n", harness.Lines), Does.Contain("Transport ID 无效"));
         }
@@ -122,10 +122,10 @@ namespace SnVerify.Tests.Services
             var text = string.Join("\n", harness.Lines);
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
-            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM9" }));
-            Assert.That(text, Does.Contain("不比较 Enable 接口实例"));
-            Assert.That(text, Does.Contain("Disable 当前 CDC 唯一且 COM 有效，COM=COM9"));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(text, Does.Not.Contain("Disable "));
             Assert.That(text, Does.Contain("资源清理开始"));
             Assert.That(text, Does.Contain("正式上下文已作废"));
         }
@@ -138,7 +138,7 @@ namespace SnVerify.Tests.Services
             missing.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
             var missingResult = await missing.Round.RunAsync("SN-CDC-0", CancellationToken.None);
             Assert.That(missingResult.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
-            Assert.That(missingResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Skipped));
+            Assert.That(missingResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(missingResult.CleanedUp, Is.True);
 
             var many = CreateLoggedHarness();
@@ -150,17 +150,17 @@ namespace SnVerify.Tests.Services
                 Yme009CdcScan.Found(new[] { new Yme009CdcCandidate("B", "COM8"), new Yme009CdcCandidate("C", "COM9") }));
             many.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
             var manyResult = await many.Round.RunAsync("SN-CDC-2", CancellationToken.None);
-            Assert.That(manyResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Skipped));
-            Assert.That(string.Join("\n", many.Lines), Does.Contain("当前不是唯一设备，数量=2"));
+            Assert.That(manyResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(many.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
             Assert.That(manyResult.Access.Connection.IsRevoked, Is.True);
 
             var invalidPort = CreateLoggedHarness();
             invalidPort.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("A", "COM4"), One("B", "LPT1"));
             invalidPort.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
             var invalidResult = await invalidPort.Round.RunAsync("SN-COM", CancellationToken.None);
-            Assert.That(invalidResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Skipped));
+            Assert.That(invalidResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(invalidPort.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
-            Assert.That(string.Join("\n", invalidPort.Lines), Does.Contain("COM无效"));
+            Assert.That(string.Join("\n", invalidPort.Ports.Written), Does.Not.Contain(Yme009AtCommands.DisableAdb));
         }
 
         [Test]
@@ -169,13 +169,13 @@ namespace SnVerify.Tests.Services
             var harness = CreateLoggedHarness();
             harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("A", "COM4"), One("B", "COM9"));
             harness.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
-            harness.Ports.ThrowOnOpenNumber = 2;
 
             var result = await harness.Round.RunAsync("SN-OPEN", CancellationToken.None);
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Skipped));
-            Assert.That(string.Join("\n", harness.Lines), Does.Contain("串口打开失败，命令未发送"));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(string.Join("\n", harness.Ports.Written), Does.Not.Contain(Yme009AtCommands.DisableAdb));
             Assert.That(result.Access.Connection.IsRevoked, Is.True);
         }
 
@@ -253,8 +253,9 @@ namespace SnVerify.Tests.Services
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.ReadyFailed));
             Assert.That(result.Access.FormalContextDelivered, Is.False);
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
-            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM6" }));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(string.Join("\n", harness.Ports.Written), Does.Not.Contain(Yme009AtCommands.DisableAdb));
         }
 
         [Test]
@@ -269,8 +270,9 @@ namespace SnVerify.Tests.Services
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.StoppedAfterAt));
             Assert.That(result.Access.AtConfirmed, Is.True);
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
-            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM7" }));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(string.Join("\n", harness.Ports.Written), Does.Not.Contain(Yme009AtCommands.DisableAdb));
             Assert.That(result.Access.Connection.IsRevoked, Is.True);
         }
 
@@ -286,7 +288,7 @@ namespace SnVerify.Tests.Services
             var result = await harness.Round.RunAsync("SN-7", CancellationToken.None);
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.ReadyFailed));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Failed));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(result.CleanedUp, Is.True);
             Assert.That(harness.Ports.Live, Is.EqualTo(0));
         }
@@ -302,7 +304,7 @@ namespace SnVerify.Tests.Services
             var text = string.Join("\n", harness.Lines);
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.ReadyFailed));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(text, Does.Contain("[YME009][Round="));
             Assert.That(text, Does.Contain("[SN=SN-LOG]"));
             Assert.That(text, Does.Contain("CDC门禁通过。发送前复核通过"));
@@ -311,8 +313,8 @@ namespace SnVerify.Tests.Services
             Assert.That(text, Does.Contain("Enable 收到符合规则的成功响应"));
             Assert.That(text, Does.Contain("ADB Ready结束，分类=C"));
             Assert.That(text, Does.Contain("未选定唯一 ADB Transport"));
-            Assert.That(text, Does.Contain("进入关闭策略，选择临时上下文"));
-            Assert.That(text, Does.Contain("关闭结果=Confirmed"));
+            Assert.That(text, Does.Not.Contain("进入关闭策略"));
+            Assert.That(text, Does.Not.Contain("关闭结果="));
             Assert.That(text, Does.Contain("资源清理开始"));
             Assert.That(text, Does.Contain("临时上下文已作废"));
             Assert.That(text, Does.Contain("结果=ADB 未就绪"));
@@ -331,10 +333,9 @@ namespace SnVerify.Tests.Services
             var text = string.Join("\n", harness.Lines);
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.ReadyFailed));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Failed));
-            Assert.That(text, Does.Contain("Disable 收到响应但格式不符合规则"));
-            Assert.That(text, Does.Contain("原始响应=NO\\r\\n"));
-            Assert.That(text, Does.Contain("关闭结果=Uncertain"));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(text, Does.Not.Contain("Disable "));
+            Assert.That(text, Does.Not.Contain("关闭结果="));
             Assert.That(text, Does.Contain("结果=ADB 未就绪"));
         }
 
@@ -352,7 +353,7 @@ namespace SnVerify.Tests.Services
             Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(text, Does.Contain("AT命令已写入"));
             Assert.That(text, Does.Contain("命令已发送但响应超时"));
-            Assert.That(text, Does.Contain("关闭策略未进入发送"));
+            Assert.That(text, Does.Not.Contain(Yme009AtCommands.DisableAdb));
         }
 
         [Test]
@@ -413,8 +414,11 @@ namespace SnVerify.Tests.Services
             Assert.That(saved[0].CitValue, Is.EqualTo("1"));
             Assert.That(saved[0].ChipId, Is.Null);
             Assert.That(openedAtSave, Is.EqualTo(1));
-            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM5" }));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(string.Join("\n", harness.Ports.Written), Does.Not.Contain(Yme009AtCommands.DisableAdb));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(result.CleanedUp, Is.True);
             Assert.That(result.Access.Connection.IsRevoked, Is.True);
         }
 
@@ -433,7 +437,7 @@ namespace SnVerify.Tests.Services
             Assert.That(saved[0].FailReason, Is.EqualTo(Yme009FailReasonCodes.CitFail));
             Assert.That(result.OperatorText, Does.Contain("综合=FAIL").And.Contain("记录已保存"));
             Assert.That(result.OperatorText, Does.Not.Contain("读取异常"));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
         }
 
         [Test]
@@ -452,7 +456,7 @@ namespace SnVerify.Tests.Services
             Assert.That(saved[0].DeviceSN, Is.Null);
             Assert.That(saved[0].SnReadStatus, Is.EqualTo("TimedOut"));
             Assert.That(result.OperatorText, Does.Contain("读取异常").And.Contain("记录已保存"));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
         }
 
         [Test]
@@ -494,7 +498,7 @@ namespace SnVerify.Tests.Services
             Assert.That(result.RecordSaved, Is.False);
             Assert.That(result.OperatorText, Does.Contain("综合=PASS").And.Contain("记录未保存"));
             Assert.That(result.OperatorText, Does.Not.Contain("记录已保存"));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(string.Join("\n", lines), Does.Contain("记录保存失败").And.Contain("PASS"));
             Assert.That(result.Access.Connection.IsRevoked, Is.True);
         }
@@ -515,7 +519,7 @@ namespace SnVerify.Tests.Services
             Assert.That(reader.Calls, Is.EqualTo(0));
             storage.Verify(item => item.SaveTestRecordAsync(It.IsAny<TestRecord>()), Times.Never);
             Assert.That(result.OperatorText, Does.Contain("未保存检测记录").And.Not.Contain("记录已保存"));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
         }
 
         [Test]
@@ -553,7 +557,7 @@ namespace SnVerify.Tests.Services
             Assert.That(reader.Calls, Is.EqualTo(0));
             storage.Verify(item => item.SaveTestRecordAsync(It.IsAny<TestRecord>()), Times.Never);
             Assert.That(result.OperatorText, Does.Contain("目标软件版本不能为空").And.Not.Contain("PASS"));
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
         }
 
         [Test]
@@ -568,7 +572,7 @@ namespace SnVerify.Tests.Services
             round.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
             var skipped = await round.RunAsync("SN-1", CancellationToken.None);
 
-            Assert.That(skipped.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Skipped));
+            Assert.That(skipped.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(skipped.RecordSaved, Is.True);
             Assert.That(skipped.OperatorText, Does.Contain("综合=PASS").And.Contain("记录已保存"));
 
@@ -581,7 +585,7 @@ namespace SnVerify.Tests.Services
             failedRound.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
             var failedResult = await failedRound.RunAsync("SN-1", CancellationToken.None);
 
-            Assert.That(failedResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Failed));
+            Assert.That(failedResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(failedResult.RecordSaved, Is.True);
             Assert.That(failedResult.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
             Assert.That(failedResult.OperatorText, Does.Contain("综合=PASS").And.Contain("记录已保存"));
@@ -601,7 +605,7 @@ namespace SnVerify.Tests.Services
 
             storage.Verify(item => item.SaveTestRecordAsync(It.IsAny<TestRecord>()), Times.Never);
             Assert.That(failed.OperatorText, Does.Contain("检测未完成，记录未保存"));
-            Assert.That(failed.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(failed.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(failed.Access.Connection.IsRevoked, Is.True);
             Assert.That(reader.SawBusinessUse, Is.True);
 
@@ -617,7 +621,7 @@ namespace SnVerify.Tests.Services
 
             Assert.That(cancelReader.Calls, Is.EqualTo(0));
             cancelStorage.Verify(item => item.SaveTestRecordAsync(It.IsAny<TestRecord>()), Times.Never);
-            Assert.That(cancelResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(cancelResult.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
             Assert.That(cancelResult.Access.Connection.IsRevoked, Is.True);
             Assert.That(cancelResult.CleanedUp, Is.True);
         }
@@ -1319,8 +1323,11 @@ namespace SnVerify.Tests.Services
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
             Assert.That(result.Access.AtConfirmed, Is.True);
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
-            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM5" }));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(result.Access.Connection.IsRevoked, Is.True);
+            Assert.That(result.CleanedUp, Is.True);
             Assert.That(harness.Interface.Calls, Is.EqualTo(1));
         }
 
@@ -1336,8 +1343,9 @@ namespace SnVerify.Tests.Services
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
             Assert.That(result.Access.AtConfirmed, Is.True);
-            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
-            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM5" }));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(string.Join("\n", harness.Ports.Written), Does.Not.Contain(Yme009AtCommands.DisableAdb));
         }
 
         [Test]
@@ -1385,7 +1393,10 @@ namespace SnVerify.Tests.Services
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
             Assert.That(result.Access.AtConfirmed, Is.True);
-            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM5" }));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(result.Access.Connection.IsRevoked, Is.True);
         }
 
         [Test]
@@ -1565,6 +1576,7 @@ namespace SnVerify.Tests.Services
         private sealed class ScriptedPorts : IYme009SerialPortFactory
         {
             public readonly List<string> Opened = new List<string>();
+            public readonly List<string> Written = new List<string>();
             public readonly Queue<string> Responses = new Queue<string>();
             public int Live { get; private set; }
 
@@ -1600,6 +1612,8 @@ namespace SnVerify.Tests.Services
                 {
                     if (_disposed)
                         throw new ObjectDisposedException("port");
+
+                    _owner.Written.Add(text ?? string.Empty);
                 }
 
                 public string ReadExisting()
