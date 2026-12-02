@@ -62,6 +62,7 @@ namespace SnVerify.Services.Yme009
         private readonly IYme009CdcDiscovery _discovery;
         private readonly Yme009AtAdbSwitch _atSwitch;
         private readonly IYme009AdbDeviceQuery _adbQuery;
+        private readonly IYme009AdbInterfaceCheck _adbInterface;
         private readonly ILoggingService _logging;
         private readonly Yme009AccessTiming _timing;
         private readonly IYme009Clock _clock;
@@ -79,11 +80,13 @@ namespace SnVerify.Services.Yme009
             Yme009AccessTiming timing,
             IYme009Clock clock,
             IYme009AsyncDelay delay,
+            IYme009AdbInterfaceCheck adbInterface,
             Yme009RoundLogScope scope = null)
         {
             _discovery = discovery ?? throw new ArgumentNullException(nameof(discovery));
             _atSwitch = atSwitch ?? throw new ArgumentNullException(nameof(atSwitch));
             _adbQuery = adbQuery ?? throw new ArgumentNullException(nameof(adbQuery));
+            _adbInterface = adbInterface ?? throw new ArgumentNullException(nameof(adbInterface));
             _logging = logging ?? throw new ArgumentNullException(nameof(logging));
             _timing = timing ?? Yme009AccessTiming.Default;
             _clock = clock ?? new Yme009SystemClock();
@@ -105,37 +108,41 @@ namespace SnVerify.Services.Yme009
                     return new Yme009AccessResult(Yme009AccessStop.WaitTimedOut, false, null, "CDC 门禁未通过");
 
                 _connection = Yme009DeviceConnection.Temporary(Guid.NewGuid().ToString("N"), confirmed);
-                var at = await _atSwitch.EnableAsync(confirmed, workToken).ConfigureAwait(false);
-                if (at != Yme009AtResult.Succeeded)
+                if (ReadInterfacePresence(confirmed, workToken) != Yme009AdbInterfacePresence.ConfirmedPresent)
                 {
-                    var stop = at == Yme009AtResult.NotSent
-                        ? Yme009AccessStop.AtNotSent
-                        : Yme009AccessStop.AtUncertain;
-                    return new Yme009AccessResult(stop, false, _connection, at.ToString());
+                    var at = await _atSwitch.EnableAsync(confirmed, workToken).ConfigureAwait(false);
+                    if (at != Yme009AtResult.Succeeded)
+                    {
+                        var stop = at == Yme009AtResult.NotSent
+                            ? Yme009AccessStop.AtNotSent
+                            : Yme009AccessStop.AtUncertain;
+                        return new Yme009AccessResult(stop, false, _connection, at.ToString());
+                    }
+
+                    _atConfirmed = true;
                 }
 
-                _atConfirmed = true;
                 var ready = await WaitUntilCommunicableAsync(workToken).ConfigureAwait(false);
                 if (ready.Kind == ReadyKind.TimedOut)
-                    return new Yme009AccessResult(Yme009AccessStop.ReadyFailed, true, _connection, "ADB 未就绪");
+                    return new Yme009AccessResult(Yme009AccessStop.ReadyFailed, _atConfirmed, _connection, "ADB 未就绪");
 
                 if (ready.Kind == ReadyKind.Multiple)
                 {
                     var detail = "状态为 device 的数量=" + ready.DeviceCount + "，不选择";
                     Log("多设备拒绝。" + detail);
-                    return new Yme009AccessResult(Yme009AccessStop.AssociationFailed, true, _connection, detail);
+                    return new Yme009AccessResult(Yme009AccessStop.AssociationFailed, _atConfirmed, _connection, detail);
                 }
 
                 if (ready.Kind != ReadyKind.Unique
                     || !_connection.TryAcceptUniqueStationTransport(ready.Device.TransportId, ready.Device.Serial))
                 {
                     Log("Transport ID 无效，不建立正式上下文。");
-                    return new Yme009AccessResult(Yme009AccessStop.AssociationFailed, true, _connection, "Transport ID 无效");
+                    return new Yme009AccessResult(Yme009AccessStop.AssociationFailed, _atConfirmed, _connection, "Transport ID 无效");
                 }
 
                 Log("唯一 ADB 设备已选定，Transport ID=" + _connection.TransportId
                     + "。依据是单设备工位下唯一的 device，不是 CDC 与 ADB 的物理身份证明。");
-                return new Yme009AccessResult(Yme009AccessStop.AccessSucceeded, true, _connection, string.Empty);
+                return new Yme009AccessResult(Yme009AccessStop.AccessSucceeded, _atConfirmed, _connection, string.Empty);
             }
             catch (OperationCanceledException)
             {
@@ -216,6 +223,47 @@ namespace SnVerify.Services.Yme009
         public bool IsObserving
         {
             get { return _observing; }
+        }
+
+        private Yme009AdbInterfacePresence ReadInterfacePresence(string instanceId, CancellationToken cancellationToken)
+        {
+            Yme009AdbInterfaceInspectionResult result;
+            try
+            {
+                result = _adbInterface.Inspect(instanceId, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logging.LogError(Yme009AccessLog.Line(_scope, "ADB USB 接口检查出现未预期异常，改为发送 AT。"), ex);
+                return Yme009AdbInterfacePresence.Unknown;
+            }
+
+            if (result == null)
+            {
+                Log("ADB USB 接口检查没有返回结果，改为发送 AT。");
+                return Yme009AdbInterfacePresence.Unknown;
+            }
+
+            if (result.Presence == Yme009AdbInterfacePresence.ConfirmedPresent)
+            {
+                Log("ADB USB 接口已枚举，跳过 AT 开启。父节点=" + Yme009AccessLog.Detail(result.CompositeParentInstanceId));
+                return result.Presence;
+            }
+
+            if (result.Presence == Yme009AdbInterfacePresence.ConfirmedAbsent)
+            {
+                Log("ADB USB 接口未枚举，继续 AT 开启。父节点=" + Yme009AccessLog.Detail(result.CompositeParentInstanceId));
+                return result.Presence;
+            }
+
+            Log("ADB USB 接口检查不确定，原因=" + result.UnknownReason
+                + "，状态码=" + result.NativeStatus
+                + "，继续 AT 开启。");
+            return Yme009AdbInterfacePresence.Unknown;
         }
 
         private Yme009AccessStop CurrentStopForClose()

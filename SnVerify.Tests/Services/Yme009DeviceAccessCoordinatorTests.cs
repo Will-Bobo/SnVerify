@@ -1235,6 +1235,188 @@ namespace SnVerify.Tests.Services
             }
         }
 
+        [Test]
+        public async Task Should_SkipEnableAndLeaveAtUnconfirmed_When_AdbInterfaceIsPresent()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Presence = Yme009AdbInterfacePresence.ConfirmedPresent;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"));
+            harness.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
+
+            var result = await harness.Round.RunAsync("SN-PRESENT", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
+            Assert.That(result.Access.AtConfirmed, Is.False);
+            Assert.That(result.Access.Connection.Stage, Is.EqualTo(Yme009ConnectionStage.Formal));
+            Assert.That(result.Access.Connection.TransportId, Is.EqualTo("9"));
+            Assert.That(result.Access.Connection.IsRevoked, Is.True);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.Empty);
+            Assert.That(harness.Adb.Calls, Is.EqualTo(1));
+            Assert.That(harness.Interface.Calls, Is.EqualTo(1));
+            Assert.That(harness.Interface.LastId, Is.EqualTo("A"));
+        }
+
+        [Test]
+        public async Task Should_KeepReadyTimeoutUnconfirmed_When_PresentInterfaceNeverBecomesDevice()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Presence = Yme009AdbInterfacePresence.ConfirmedPresent;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"));
+            harness.Adb.Next = Query(new Yme009AdbDevice("SER", "offline", "9"));
+
+            var result = await harness.Round.RunAsync("SN-PRESENT-TIMEOUT", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.ReadyFailed));
+            Assert.That(result.Access.AtConfirmed, Is.False);
+            Assert.That(result.Access.FormalContextDelivered, Is.False);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.Empty);
+            Assert.That(harness.Adb.Calls, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public async Task Should_RejectMultipleDevicesWithoutClosing_When_PresentInterfaceSeesTwoDevices()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Presence = Yme009AdbInterfacePresence.ConfirmedPresent;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"));
+            harness.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"), new Yme009AdbDevice("OTHER", "device", "8"));
+
+            var result = await harness.Round.RunAsync("SN-PRESENT-MANY", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AssociationFailed));
+            Assert.That(result.Access.AtConfirmed, Is.False);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.Empty);
+        }
+
+        [Test]
+        public async Task Should_RejectInvalidTransportWithoutClosing_When_PresentInterfaceHasNoTransport()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Presence = Yme009AdbInterfacePresence.ConfirmedPresent;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"));
+            harness.Adb.Next = Query(new Yme009AdbDevice("SER", "device", " "));
+
+            var result = await harness.Round.RunAsync("SN-PRESENT-TID", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AssociationFailed));
+            Assert.That(result.Access.AtConfirmed, Is.False);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.Empty);
+        }
+
+        [Test]
+        public async Task Should_EnableAndConfirmAt_When_AdbInterfaceIsAbsent()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Presence = Yme009AdbInterfacePresence.ConfirmedAbsent;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("A", "COM4"), One("A", "COM5"));
+            harness.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
+
+            var result = await harness.Round.RunAsync("SN-ABSENT", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
+            Assert.That(result.Access.AtConfirmed, Is.True);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM5" }));
+            Assert.That(harness.Interface.Calls, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Should_EnableAndConfirmAt_When_AdbInterfaceIsUnknown()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Presence = Yme009AdbInterfacePresence.Unknown;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("A", "COM4"), One("A", "COM5"));
+            harness.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
+
+            var result = await harness.Round.RunAsync("SN-UNKNOWN", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
+            Assert.That(result.Access.AtConfirmed, Is.True);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.Sent));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM5" }));
+        }
+
+        [Test]
+        public async Task Should_StopBeforeReady_When_UnknownInterfaceCannotSendAt()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Presence = Yme009AdbInterfacePresence.Unknown;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("B", "COM4"));
+
+            var result = await harness.Round.RunAsync("SN-UNKNOWN-NOTSENT", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AtNotSent));
+            Assert.That(result.Access.AtConfirmed, Is.False);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Adb.Calls, Is.EqualTo(0));
+            Assert.That(harness.Ports.Opened, Is.Empty);
+        }
+
+        [Test]
+        public async Task Should_StopBeforeReady_When_UnknownInterfaceGetsUncertainAt()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Presence = Yme009AdbInterfacePresence.Unknown;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("A", "COM4"));
+            harness.Ports.Responses.Enqueue("ERROR");
+
+            var result = await harness.Round.RunAsync("SN-UNKNOWN-UNCERTAIN", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AtUncertain));
+            Assert.That(result.Access.AtConfirmed, Is.False);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Adb.Calls, Is.EqualTo(0));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+        }
+
+        [Test]
+        public async Task Should_FallBackToAt_When_InterfaceCheckThrows()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Error = new InvalidOperationException("usb-broken");
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("A", "COM4"), One("A", "COM5"));
+            harness.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
+
+            var result = await harness.Round.RunAsync("SN-CHECK-EX", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
+            Assert.That(result.Access.AtConfirmed, Is.True);
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4", "COM5" }));
+        }
+
+        [Test]
+        public async Task Should_StopBeforeAt_When_InterfaceCheckIsCancelled()
+        {
+            var harness = CreateHarness();
+            harness.Interface.Cancel = true;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"));
+
+            var result = await harness.Round.RunAsync("SN-CHECK-CANCEL", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.StoppedBeforeAt));
+            Assert.That(result.Access.AtConfirmed, Is.False);
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Ports.Opened, Is.Empty);
+            Assert.That(harness.Adb.Calls, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task Should_NotInspectInterface_When_CdcGateTimesOut()
+        {
+            var harness = CreateHarness();
+
+            var result = await harness.Round.RunAsync("SN-NO-CDC", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.WaitTimedOut));
+            Assert.That(harness.Interface.Calls, Is.EqualTo(0));
+            Assert.That(harness.Adb.Calls, Is.EqualTo(0));
+            Assert.That(harness.Ports.Opened, Is.Empty);
+        }
+
         private static Harness CreateHarness()
         {
             var clock = new ManualClock { UtcNow = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
@@ -1249,14 +1431,16 @@ namespace SnVerify.Tests.Services
                 TimeSpan.FromSeconds(15),
                 TimeSpan.FromSeconds(1));
             var logging = Mock.Of<ILoggingService>();
+            var usb = new ScriptedInterface();
             var at = new Yme009AtAdbSwitch(discovery, ports, clock, delay, timing.AtReadBudget);
             var coordinator = new Yme009DeviceAccessCoordinator(
-                discovery, at, adb, logging, timing, clock, delay);
+                discovery, at, adb, logging, timing, clock, delay, usb);
             return new Harness
             {
                 Discovery = discovery,
                 Ports = ports,
                 Adb = adb,
+                Interface = usb,
                 Coordinator = coordinator,
                 Round = new Yme009RoundCoordinator(coordinator, logging)
             };
@@ -1282,14 +1466,16 @@ namespace SnVerify.Tests.Services
             logging.Setup(item => item.LogError(It.IsAny<string>(), It.IsAny<Exception>()))
                 .Callback<string, Exception>((message, _) => lines.Add(message));
             var scope = new Yme009RoundLogScope();
+            var usb = new ScriptedInterface();
             var at = new Yme009AtAdbSwitch(discovery, ports, clock, delay, timing.AtReadBudget, logging.Object, scope);
             var coordinator = new Yme009DeviceAccessCoordinator(
-                discovery, at, adb, logging.Object, timing, clock, delay, scope);
+                discovery, at, adb, logging.Object, timing, clock, delay, usb, scope);
             return new Harness
             {
                 Discovery = discovery,
                 Ports = ports,
                 Adb = adb,
+                Interface = usb,
                 Coordinator = coordinator,
                 Round = new Yme009RoundCoordinator(coordinator, logging.Object, scope),
                 Lines = lines
@@ -1315,6 +1501,8 @@ namespace SnVerify.Tests.Services
             public ScriptedPorts Ports { get; set; }
 
             public ScriptedAdb Adb { get; set; }
+
+            public ScriptedInterface Interface { get; set; }
 
             public Yme009DeviceAccessCoordinator Coordinator { get; set; }
 
@@ -1449,6 +1637,36 @@ namespace SnVerify.Tests.Services
                     return Task.FromResult(Sequence.Dequeue());
 
                 return Task.FromResult(Next);
+            }
+        }
+
+        private sealed class ScriptedInterface : IYme009AdbInterfaceCheck
+        {
+            public Yme009AdbInterfacePresence Presence { get; set; } = Yme009AdbInterfacePresence.ConfirmedAbsent;
+
+            public int Calls { get; private set; }
+
+            public Exception Error { get; set; }
+
+            public bool Cancel { get; set; }
+
+            public string LastId { get; private set; }
+
+            public Yme009AdbInterfaceInspectionResult Inspect(string cdcInstanceId, CancellationToken cancellationToken)
+            {
+                Calls++;
+                LastId = cdcInstanceId;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Cancel)
+                    throw new OperationCanceledException();
+                if (Error != null)
+                    throw Error;
+                if (Presence == Yme009AdbInterfacePresence.ConfirmedPresent)
+                    return Yme009AdbInterfaceInspectionResult.Present(@"USB\VID_1&PID_2\BOARD");
+                if (Presence == Yme009AdbInterfacePresence.ConfirmedAbsent)
+                    return Yme009AdbInterfaceInspectionResult.Absent(@"USB\VID_1&PID_2\BOARD");
+
+                return Yme009AdbInterfaceInspectionResult.Unknown(Yme009AdbInterfaceUnknownReason.StartNodeNotFound, 13);
             }
         }
     }

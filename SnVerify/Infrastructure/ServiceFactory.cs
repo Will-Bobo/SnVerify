@@ -144,6 +144,9 @@ namespace SnVerify.Infrastructure
                 loggingService,
                 yme009Scope);
             var yme009Devices = new Yme009ProcessAdbDeviceQuery(adbPath, processRunner, loggingService, yme009Scope);
+            var yme009Interface = new Yme009AdbInterfaceCheck(
+                () => new CfgmgrYme009UsbRelationReader(),
+                loggingService);
             var yme009Access = new Yme009DeviceAccessCoordinator(
                 yme009Discovery,
                 yme009AtSwitch,
@@ -152,6 +155,7 @@ namespace SnVerify.Infrastructure
                 Yme009AccessTiming.Default,
                 yme009Clock,
                 yme009Delay,
+                yme009Interface,
                 yme009Scope);
             var yme009Reader = new Yme009ProcessPropertyReader(adbPath, processRunner, yme009Devices, loggingService, yme009Scope);
             IYme009RoundCoordinator yme009Round = new Yme009RoundCoordinator(

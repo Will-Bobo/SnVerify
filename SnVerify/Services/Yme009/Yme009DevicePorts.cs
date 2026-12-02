@@ -46,6 +46,14 @@ namespace SnVerify.Services.Yme009
         Task<Yme009AdbQueryResult> QueryAsync(CancellationToken cancellationToken);
     }
 
+    /// <summary>
+    /// 检查 CDC 实例所属 USB 复合设备是否已经枚举出 ADB 接口。不查询 adb，不发送 AT。
+    /// </summary>
+    public interface IYme009AdbInterfaceCheck
+    {
+        Yme009AdbInterfaceInspectionResult Inspect(string cdcInstanceId, CancellationToken cancellationToken);
+    }
+
     public interface IYme009IdentityAssociator
     {
         Task<Yme009AssociationResult> AssociateAsync(
