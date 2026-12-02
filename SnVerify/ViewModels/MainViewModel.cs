@@ -118,30 +118,30 @@ namespace SnVerify.ViewModels
         public ObservableCollection<string> AvailableProducts => _availableProducts;
 
         /// <summary>
-        /// 当前选择的产品代码（Session 未启动时可修改；Session 启动后禁止修改）。
+        /// 当前选择的产品代码。YME009 只在测试轮次或受保护流程执行时禁止切换；
+        /// 其他项目类型在本机 Session 活动期间仍禁止切换。
         /// </summary>
         public string SelectedProductCode
         {
             get => _selectedProductCode;
             set
             {
-                if (IsSessionActive && !string.Equals(_selectedProductCode, value, StringComparison.OrdinalIgnoreCase))
-                {
-                    // Session 已启动：禁止修改 ProductCode（UI 已禁用，这里再做一层防御）。
+                var code = value ?? string.Empty;
+                if (string.Equals(_selectedProductCode, code, StringComparison.OrdinalIgnoreCase))
                     return;
-                }
+                if (!IsInitialization && IsProductSwitchBlocked())
+                    return;
 
-                if (!string.Equals(_selectedProductCode, value, StringComparison.OrdinalIgnoreCase))
-                {
-                    var oldCode = _selectedProductCode;
-                    _selectedProductCode = value;
-                    OnPropertyChanged();
-                    if (!IsSessionActive)
-                        OnProductCodeChanged(oldCode, value);
-                    UpdateCurrentProductProfile();
-                    if (!IsInitialization)
-                        QueueYme009SessionRestore();
-                }
+                var oldCode = _selectedProductCode;
+                if (!IsInitialization)
+                    ReleaseYme009WorkspaceIfLeaving();
+                _selectedProductCode = code;
+                OnPropertyChanged();
+                OnProductCodeChanged(oldCode, code);
+                UpdateCurrentProductProfile();
+                OnPropertyChanged(nameof(IsProductCodeComboBoxEnabled));
+                if (!IsInitialization)
+                    QueueYme009SessionRestore();
             }
         }
 
@@ -178,9 +178,10 @@ namespace SnVerify.ViewModels
         public string WifiMacLabel => GetFieldLabel(DeviceInfoField.WifiMac, "Label_MacAddress", "MAC地址");
 
         /// <summary>
-        /// ProductCode 下拉框是否可用（Session 未启动时可选，启动后禁用）。
+        /// 项目类型下拉框是否可用。YME009 的 Running Session 不锁定下拉框；
+        /// 测试轮次、接入、保存和结束流程会锁定。其他项目类型在 Session 活动时锁定。
         /// </summary>
-        public bool IsProductCodeComboBoxEnabled => !IsSessionActive;
+        public bool IsProductCodeComboBoxEnabled => !IsProductSwitchBlocked();
 
         /// <summary>
         /// 是否为 Legacy 产品（SOLTAG25 等）。
@@ -293,6 +294,7 @@ namespace SnVerify.ViewModels
                     OnPropertyChanged(nameof(DeviceSN));
                     OnPropertyChanged(nameof(CurrentDeviceInfo));
                     OnPropertyChanged(nameof(IsProcessing));
+                    OnPropertyChanged(nameof(IsProductCodeComboBoxEnabled));
                     OnPropertyChanged(nameof(IsScanInputEnabled));
                     OnPropertyChanged(nameof(IsScanBoxInteractive));
                     OnPropertyChanged(nameof(IsScanBoxBusyVisual));
@@ -434,7 +436,8 @@ namespace SnVerify.ViewModels
         private string _yme009Imei2Text = Yme009WorkstationText.NotRead;
         private string _yme009WifiMacText = Yme009WorkstationText.NotRead;
         private Yme009ExpectedFileStaging _yme009ExpectedFile;
-        private readonly SemaphoreSlim _yme009Lifecycle = new SemaphoreSlim(1, 1);
+        private int _yme009RestoreGeneration;
+        private int _yme009RestoreWorker;
         private bool _yme009ExpectedImporting;
         private bool _sessionStartInProgress;
         private bool _sessionReadyForTest;
@@ -918,6 +921,7 @@ namespace SnVerify.ViewModels
                 {
                     _isSelfChecking = value;
                     OnPropertyChanged(nameof(IsSelfChecking));
+                    OnPropertyChanged(nameof(IsProductCodeComboBoxEnabled));
                     OnPropertyChanged(nameof(IsScanInputEnabled));
                     OnPropertyChanged(nameof(IsScanBoxInteractive));
                     OnPropertyChanged(nameof(IsScanBoxBusyVisual));
@@ -1329,6 +1333,7 @@ namespace SnVerify.ViewModels
             OnPropertyChanged(nameof(ShowLegacyAux));
             OnPropertyChanged(nameof(IsScanBoxInteractive));
             OnPropertyChanged(nameof(IsYme009ScanAllowed));
+            OnPropertyChanged(nameof(IsProductCodeComboBoxEnabled));
         }
 
         private static string GetProductModeText(VerificationMode mode)
@@ -1546,14 +1551,6 @@ namespace SnVerify.ViewModels
             if (_sessionReadyForTest || _sessionStartInProgress)
                 return;
 
-            if (Yme009Product.IsMatch(_currentProductProfile))
-            {
-                if (await RestoreOrBlockYme009Async().ConfigureAwait(true))
-                    return;
-                if (_sessionReadyForTest)
-                    return;
-            }
-
             var importExpected = UsesYme009ExpectedImport();
             SetSessionStartInProgress(true);
             if (importExpected)
@@ -1652,14 +1649,18 @@ namespace SnVerify.ViewModels
                     return;
                 }
 
+                if (Yme009Product.IsMatch(_currentProductProfile))
+                {
+                    await BeginConfiguredYme009SessionAsync(projectId, orderId, productCode).ConfigureAwait(true);
+                    return;
+                }
+
                 var sessionId = await System.Threading.Tasks.Task.Run(() =>
                 {
                     var sid = _sessionLifecycleService.CreateAndStartSession(orderId, orderId, projectId, productCode);
                     _loggingService.StartSession(sid);
                     return sid;
                 });
-                if (Yme009Product.IsMatch(_currentProductProfile))
-                    await MarkYme009SessionRunningIfSupportedAsync(sessionId).ConfigureAwait(true);
                 await FinishStartedSessionAsync(sessionId, projectId, orderId, productCode).ConfigureAwait(true);
                 SetSessionReadyForTest(true);
             }
@@ -1722,6 +1723,28 @@ namespace SnVerify.ViewModels
                 _loggingService.LogError("YME009 预期数据导入失败: " + ex.Message, ex);
                 SetYme009ExpectedHeadline(Yme009HeadlineKind.Neutral, "WAITING");
                 _dialogService.ShowWarning(Yme009ExpectedOperatorText.ParseFailed, Yme009ExpectedOperatorText.StartFailedTitle);
+                return;
+            }
+
+            if (result != null
+                && result.Reason == Yme009ExpectedReadReasons.ExistingRunningSession
+                && result.ExistingSession != null)
+            {
+                SetYme009ExpectedHeadline(Yme009HeadlineKind.Neutral, "WAITING");
+                await ApplyRestoredYme009SessionAsync(
+                    result.ExistingSession,
+                    Volatile.Read(ref _yme009RestoreGeneration)).ConfigureAwait(true);
+                return;
+            }
+
+            if (result != null && result.Reason == Yme009ExpectedReadReasons.MultipleRunningSessions)
+            {
+                SetYme009ExpectedHeadline(Yme009HeadlineKind.Neutral, "WAITING");
+                _dialogService.ShowWarning(
+                    string.IsNullOrWhiteSpace(result.OperatorMessage)
+                        ? Yme009ExpectedOperatorText.MultipleRunningSessions
+                        : result.OperatorMessage,
+                    Yme009ExpectedOperatorText.MultipleRunningSessionsTitle);
                 return;
             }
 
@@ -1904,6 +1927,7 @@ namespace SnVerify.ViewModels
                 return;
             _yme009ExpectedImporting = value;
             OnPropertyChanged(nameof(IsYme009ExpectedImporting));
+            OnPropertyChanged(nameof(IsProductCodeComboBoxEnabled));
             OnPropertyChanged(nameof(IsStartBatchLocked));
             StartBatchCommand?.RaiseCanExecuteChanged();
             SelectYme009ExpectedFileCommand?.RaiseCanExecuteChanged();
@@ -1915,6 +1939,7 @@ namespace SnVerify.ViewModels
             if (_sessionStartInProgress == value)
                 return;
             _sessionStartInProgress = value;
+            OnPropertyChanged(nameof(IsProductCodeComboBoxEnabled));
             OnPropertyChanged(nameof(IsStartBatchLocked));
             StartBatchCommand?.RaiseCanExecuteChanged();
         }
@@ -2439,7 +2464,8 @@ namespace SnVerify.ViewModels
 
         internal System.Threading.Tasks.Task RestoreYme009RunningSessionAsync()
         {
-            return RestoreYme009SessionCoreAsync();
+            Interlocked.Increment(ref _yme009RestoreGeneration);
+            return RunYme009RestoreWorkerAsync();
         }
 
         private void QueueYme009SessionRestore()
@@ -2447,90 +2473,146 @@ namespace SnVerify.ViewModels
             if (SuppressAutomaticYme009Restore || !Yme009Product.IsMatch(_currentProductProfile))
                 return;
 
+            Interlocked.Increment(ref _yme009RestoreGeneration);
             RestoreYme009SessionOnEntry();
         }
 
         private async void RestoreYme009SessionOnEntry()
         {
-            await RestoreYme009SessionCoreAsync().ConfigureAwait(true);
-        }
-
-        private async System.Threading.Tasks.Task RestoreYme009SessionCoreAsync()
-        {
             try
             {
-                await RestoreOrBlockYme009Async().ConfigureAwait(true);
+                await RunYme009RestoreWorkerAsync().ConfigureAwait(true);
             }
             catch (Exception ex)
             {
                 _loggingService.LogError("恢复 YME009 进行中任务失败: " + ex.Message, ex);
-                _dialogService.ShowWarning(
-                    "无法恢复未结束的检测任务。",
-                    Yme009ExpectedOperatorText.MultipleRunningSessionsTitle);
             }
         }
 
-        /// <summary>
-        /// 返回 true 表示已经恢复唯一进行中任务，或因多个进行中任务而阻止新建。
-        /// 返回 false 表示没有可恢复任务，调用方可以新建。
-        /// </summary>
-        private async System.Threading.Tasks.Task<bool> RestoreOrBlockYme009Async()
+        private async System.Threading.Tasks.Task RunYme009RestoreWorkerAsync()
         {
-            if (!Yme009Product.IsMatch(_currentProductProfile))
-                return false;
+            if (Interlocked.CompareExchange(ref _yme009RestoreWorker, 1, 0) != 0)
+                return;
 
-            if (_sessionStartInProgress)
-                return false;
-
-            var snapshot = _sessionLifecycleService.Snapshot;
-            if (snapshot != null && snapshot.IsActive)
-                return false;
-
-            await _yme009Lifecycle.WaitAsync().ConfigureAwait(true);
+            var processed = -1;
             try
             {
-                if (_sessionStartInProgress)
-                    return false;
-
-                snapshot = _sessionLifecycleService.Snapshot;
-                if (snapshot != null && snapshot.IsActive)
-                    return false;
-
-                var rows = await ReadYme009RunningSessionsAsync().ConfigureAwait(true);
-                if (rows.Count > 1)
+                while (true)
                 {
-                    _dialogService.ShowWarning(
-                        Yme009ExpectedOperatorText.MultipleRunningSessions,
-                        Yme009ExpectedOperatorText.MultipleRunningSessionsTitle);
-                    return true;
+                    var seen = Volatile.Read(ref _yme009RestoreGeneration);
+                    if (!Yme009Product.IsMatch(_currentProductProfile))
+                    {
+                        processed = seen;
+                        break;
+                    }
+
+                    if (IsSessionActive || _sessionStartInProgress || IsWorkspaceActivityBlockingProductSwitch())
+                    {
+                        processed = seen;
+                        if (seen != Volatile.Read(ref _yme009RestoreGeneration))
+                            continue;
+                        break;
+                    }
+
+                    IReadOnlyList<Yme009RunningSession> rows;
+                    try
+                    {
+                        rows = await ReadYme009RunningSessionsAsync().ConfigureAwait(true);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (IsYme009RestoreCurrent(seen))
+                        {
+                            _loggingService.LogError("恢复 YME009 进行中任务失败: " + ex.Message, ex);
+                            _dialogService.ShowWarning(
+                                Yme009ExpectedOperatorText.RestoreFailed,
+                                Yme009ExpectedOperatorText.MultipleRunningSessionsTitle);
+                        }
+
+                        processed = seen;
+                        if (seen != Volatile.Read(ref _yme009RestoreGeneration))
+                            continue;
+                        break;
+                    }
+
+                    if (!IsYme009RestoreCurrent(seen))
+                        continue;
+
+                    if (rows == null || rows.Count == 0)
+                    {
+                        processed = seen;
+                        if (seen != Volatile.Read(ref _yme009RestoreGeneration))
+                            continue;
+                        break;
+                    }
+
+                    if (rows.Count > 1)
+                    {
+                        if (IsYme009RestoreCurrent(seen))
+                        {
+                            _dialogService.ShowWarning(
+                                Yme009ExpectedOperatorText.MultipleRunningSessions,
+                                Yme009ExpectedOperatorText.MultipleRunningSessionsTitle);
+                        }
+
+                        processed = seen;
+                        if (seen != Volatile.Read(ref _yme009RestoreGeneration))
+                            continue;
+                        break;
+                    }
+
+                    await ApplyRestoredYme009SessionAsync(rows[0], seen).ConfigureAwait(true);
+                    if (!IsYme009RestoreCurrent(seen))
+                        continue;
+
+                    processed = seen;
+                    break;
                 }
-
-                if (rows.Count == 0)
-                    return false;
-
-                await ApplyRestoredYme009SessionAsync(rows[0]).ConfigureAwait(true);
-                return true;
             }
             finally
             {
-                _yme009Lifecycle.Release();
+                Interlocked.Exchange(ref _yme009RestoreWorker, 0);
+                if (Volatile.Read(ref _yme009RestoreGeneration) != processed
+                    && Yme009Product.IsMatch(_currentProductProfile))
+                {
+                    RestoreYme009SessionOnEntry();
+                }
             }
         }
 
-        private async System.Threading.Tasks.Task ApplyRestoredYme009SessionAsync(Yme009RunningSession row)
+        private bool IsYme009RestoreCurrent(int generation)
         {
+            return generation == Volatile.Read(ref _yme009RestoreGeneration)
+                && Yme009Product.IsMatch(_currentProductProfile);
+        }
+
+        private async System.Threading.Tasks.Task ApplyRestoredYme009SessionAsync(Yme009RunningSession row, int generation)
+        {
+            if (row == null || !IsYme009RestoreCurrent(generation))
+                return;
+
             SetSessionStartInProgress(true);
             try
             {
+                VerificationParameter parameter = null;
+                var parameterPending = _parameterService?.GetParameterAsync(row.SessionId);
+                if (parameterPending != null)
+                    parameter = await parameterPending.ConfigureAwait(true);
+
+                if (!IsYme009RestoreCurrent(generation))
+                    return;
+
+                await _sessionLifecycleService.StartSessionAsync(row.SessionName, row.OrderName).ConfigureAwait(true);
+                if (!IsYme009RestoreCurrent(generation))
+                {
+                    DiscardStaleYme009Activation();
+                    return;
+                }
+
                 ProjectIdInput = row.ProjectName ?? string.Empty;
                 OrderIdInput = row.OrderName ?? string.Empty;
-                var parameterPending = _parameterService.GetParameterAsync(row.SessionId);
-                if (parameterPending != null)
-                {
-                    var parameter = await parameterPending.ConfigureAwait(true);
-                    if (parameter != null && !string.IsNullOrWhiteSpace(parameter.ExpectedAndroidVersion))
-                        ExpectedAndroidVersion = parameter.ExpectedAndroidVersion;
-                }
+                if (parameter != null && !string.IsNullOrWhiteSpace(parameter.ExpectedAndroidVersion))
+                    ExpectedAndroidVersion = parameter.ExpectedAndroidVersion;
 
                 _yme009ExpectedFile = null;
                 _yme009ExpectedSummary = string.IsNullOrWhiteSpace(row.ExpectedFileName)
@@ -2539,27 +2621,115 @@ namespace SnVerify.ViewModels
                 OnPropertyChanged(nameof(Yme009ExpectedSummary));
                 ClearYme009ExpectedFileCommand?.RaiseCanExecuteChanged();
 
-                await _sessionLifecycleService.StartSessionAsync(row.SessionName, row.OrderName).ConfigureAwait(true);
                 _loggingService.StartSession(row.SessionName);
                 await FinishStartedSessionAsync(
                     row.SessionName,
                     row.ProjectName,
                     row.OrderName,
                     row.ProductCode).ConfigureAwait(true);
+                if (!IsYme009RestoreCurrent(generation))
+                    DiscardStaleYme009Activation();
             }
             catch (Exception ex)
             {
+                if (!IsYme009RestoreCurrent(generation))
+                {
+                    DiscardStaleYme009Activation();
+                    return;
+                }
+
                 if (_sessionLifecycleService.Snapshot == null || !_sessionLifecycleService.Snapshot.IsActive)
                     SetSessionReadyForTest(false);
                 _loggingService.LogError("恢复 YME009 进行中任务失败: " + ex.Message, ex);
                 _dialogService.ShowWarning(
-                    "无法恢复未结束的检测任务。",
+                    Yme009ExpectedOperatorText.RestoreFailed,
                     Yme009ExpectedOperatorText.MultipleRunningSessionsTitle);
             }
             finally
             {
                 SetSessionStartInProgress(false);
             }
+        }
+
+        private void DiscardStaleYme009Activation()
+        {
+            if (_sessionLifecycleService.Snapshot != null && _sessionLifecycleService.Snapshot.IsActive)
+                _sessionLifecycleService.DetachSession();
+            SessionSnapshot = _sessionLifecycleService.Snapshot ?? SessionSnapshot.Idle();
+        }
+
+        private bool IsProductSwitchBlocked()
+        {
+            if (IsWorkspaceActivityBlockingProductSwitch())
+                return true;
+            if (Yme009Product.IsMatch(_currentProductProfile))
+                return false;
+            return IsSessionActive;
+        }
+
+        private bool IsWorkspaceActivityBlockingProductSwitch()
+        {
+            return IsProcessing || IsSelfChecking || _sessionStartInProgress || _sessionEnding || _yme009ExpectedImporting;
+        }
+
+        private void ReleaseYme009WorkspaceIfLeaving()
+        {
+            if (!Yme009Product.IsMatch(_currentProductProfile))
+                return;
+
+            Interlocked.Increment(ref _yme009RestoreGeneration);
+            if (_sessionLifecycleService.Snapshot != null && _sessionLifecycleService.Snapshot.IsActive)
+                _sessionLifecycleService.DetachSession();
+            SessionSnapshot = _sessionLifecycleService.Snapshot ?? SessionSnapshot.Idle();
+            ClearYme009WorkspacePresentation();
+        }
+
+        private void ClearYme009WorkspacePresentation()
+        {
+            ProjectIdInput = string.Empty;
+            OrderIdInput = string.Empty;
+            ExpectedAndroidVersion = string.Empty;
+            _yme009ExpectedFile = null;
+            _yme009ExpectedSummary = "未选择";
+            OnPropertyChanged(nameof(Yme009ExpectedSummary));
+            SetSessionReadyForTest(false);
+            ApplyYme009Snapshot(Yme009WorkstationSnapshot.IdleCleared());
+            _yme009RoundScannedSn = string.Empty;
+            SelectYme009ExpectedFileCommand?.RaiseCanExecuteChanged();
+            ClearYme009ExpectedFileCommand?.RaiseCanExecuteChanged();
+        }
+
+        private async System.Threading.Tasks.Task BeginConfiguredYme009SessionAsync(
+            string projectId,
+            string orderId,
+            string productCode)
+        {
+            var admission = await _sessionLifecycleService
+                .BeginYme009RunningSessionAsync(orderId, orderId, projectId, productCode)
+                .ConfigureAwait(true);
+            if (admission == null)
+                throw new InvalidOperationException("无法创建 YME009 检测任务");
+
+            if (admission.Kind == Yme009RunningAdmissionKind.Conflict)
+            {
+                _dialogService.ShowWarning(
+                    Yme009ExpectedOperatorText.MultipleRunningSessions,
+                    Yme009ExpectedOperatorText.MultipleRunningSessionsTitle);
+                return;
+            }
+
+            if (admission.Kind == Yme009RunningAdmissionKind.Existing)
+            {
+                await ApplyRestoredYme009SessionAsync(
+                    admission.Session,
+                    Volatile.Read(ref _yme009RestoreGeneration)).ConfigureAwait(true);
+                return;
+            }
+
+            SessionSnapshot = _sessionLifecycleService.Snapshot;
+            _loggingService.StartSession(admission.SessionName);
+            await FinishStartedSessionAsync(admission.SessionName, projectId, orderId, productCode).ConfigureAwait(true);
+            SetSessionReadyForTest(true);
         }
 
         private async System.Threading.Tasks.Task<IReadOnlyList<Yme009RunningSession>> ReadYme009RunningSessionsAsync()
@@ -2570,15 +2740,6 @@ namespace SnVerify.ViewModels
 
             var rows = await pending.ConfigureAwait(true);
             return rows ?? new Yme009RunningSession[0];
-        }
-
-        private async System.Threading.Tasks.Task MarkYme009SessionRunningIfSupportedAsync(string sessionName)
-        {
-            var pending = _storageService.MarkYme009SessionRunningAsync(sessionName);
-            if (pending == null)
-                return;
-
-            await pending.ConfigureAwait(true);
         }
 
         private async System.Threading.Tasks.Task CompleteYme009SessionIfSupportedAsync(string sessionName)
@@ -2895,6 +3056,7 @@ namespace SnVerify.ViewModels
                 return;
             _sessionEnding = ending;
             OnPropertyChanged(nameof(IsSessionEnding));
+            OnPropertyChanged(nameof(IsProductCodeComboBoxEnabled));
             OnPropertyChanged(nameof(IsYme009ScanAllowed));
             EndBatchCommand?.RaiseCanExecuteChanged();
         }
@@ -2996,6 +3158,7 @@ namespace SnVerify.ViewModels
         {
             _yme009RoundBusy = busy;
             OnPropertyChanged(nameof(IsProcessing));
+            OnPropertyChanged(nameof(IsProductCodeComboBoxEnabled));
             OnPropertyChanged(nameof(IsScanInputEnabled));
             OnPropertyChanged(nameof(IsScanBoxInteractive));
             OnPropertyChanged(nameof(IsScanBoxBusyVisual));

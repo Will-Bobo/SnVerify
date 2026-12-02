@@ -48,4 +48,66 @@ namespace SnVerify.Domain.Product
 
         public int RecordCount { get; }
     }
+
+    /// <summary>
+    /// 创建 YME009 进行中任务前，在存储锁内得到的结果。
+    /// </summary>
+    public enum Yme009RunningAdmissionKind
+    {
+        /// <summary>当前没有进行中任务，新任务已写入。</summary>
+        Created,
+
+        /// <summary>已经有唯一进行中任务，没有写入新任务。</summary>
+        Existing,
+
+        /// <summary>存在多条进行中任务，没有选择，也没有写入。</summary>
+        Conflict
+    }
+
+    /// <summary>
+    /// YME009 进行中任务的准入结果。Existing 携带原任务，Conflict 不携带被选中的任务。
+    /// </summary>
+    public sealed class Yme009RunningAdmission
+    {
+        private Yme009RunningAdmission(
+            Yme009RunningAdmissionKind kind,
+            int sessionId,
+            string sessionName,
+            Yme009RunningSession existing)
+        {
+            Kind = kind;
+            SessionId = sessionId;
+            SessionName = sessionName ?? string.Empty;
+            Session = existing;
+        }
+
+        public static Yme009RunningAdmission Created(int sessionId, string sessionName)
+        {
+            return new Yme009RunningAdmission(Yme009RunningAdmissionKind.Created, sessionId, sessionName, null);
+        }
+
+        public static Yme009RunningAdmission Existing(Yme009RunningSession existing)
+        {
+            if (existing == null)
+                throw new System.ArgumentNullException(nameof(existing));
+            return new Yme009RunningAdmission(
+                Yme009RunningAdmissionKind.Existing,
+                existing.SessionId,
+                existing.SessionName,
+                existing);
+        }
+
+        public static Yme009RunningAdmission Conflict()
+        {
+            return new Yme009RunningAdmission(Yme009RunningAdmissionKind.Conflict, 0, string.Empty, null);
+        }
+
+        public Yme009RunningAdmissionKind Kind { get; }
+
+        public int SessionId { get; }
+
+        public string SessionName { get; }
+
+        public Yme009RunningSession Session { get; }
+    }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using SnVerify.Domain.Models;
@@ -145,26 +146,63 @@ namespace SnVerify.Tests.Services
         }
 
         [Test]
-        public async Task Should_KeepRunningSessionAndRejectReplacement_When_ProcessDoesNotEndIt()
+        public async Task Should_ReturnExistingSession_When_PreviousRunningSessionIsLeftOpen()
         {
             var first = Workbook(Row("SN-1"));
             var staged = await _service.StageAsync(first);
             var started = await _service.StartAsync(Request(staged.File));
             Execute("INSERT INTO TestRecord (SessionId, StickerSN, Result, VerifyTime) VALUES (" + started.SessionId + ", 'SN-1', 'PASS', '2026-11-25 10:00:00')");
 
-            var again = await _service.StartAsync(Request(staged.File));
+            var secondPath = Workbook(Row("SN-2"));
+            var secondStaged = await _service.StageAsync(secondPath);
+            var again = await _service.StartAsync(Request(secondStaged.File));
             var running = await _storage.GetYme009RunningSessionsAsync();
 
             Assert.That(again.Committed, Is.False);
-            Assert.That(again.Reason, Is.EqualTo(Yme009ExpectedReadReasons.SessionStillRunning));
-            Assert.That(again.OperatorMessage, Is.EqualTo(Yme009ExpectedOperatorText.SessionStillRunning));
+            Assert.That(again.Reason, Is.EqualTo(Yme009ExpectedReadReasons.ExistingRunningSession));
+            Assert.That(again.ExistingSession, Is.Not.Null);
+            Assert.That(again.SessionId, Is.EqualTo(started.SessionId));
             Assert.That(running, Has.Count.EqualTo(1));
             Assert.That(running[0].SessionId, Is.EqualTo(started.SessionId));
-            Assert.That(running[0].SessionName, Is.EqualTo(started.SessionName));
             Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await _storage.EnsureYme009ExpectedDataReplaceAllowedAsync(started.SessionId));
             Assert.That(Count("SELECT COUNT(*) FROM Yme009ExpectedDataSet"), Is.EqualTo(1));
+            Assert.That(Scalar("SELECT FileName FROM Yme009ExpectedDataSet WHERE SessionId = " + started.SessionId), Is.Not.Null);
+            Assert.That(Scalar("SELECT Status FROM TestSession WHERE Id = " + started.SessionId), Is.EqualTo(Yme009SessionStatus.Running));
             Assert.That(Scalar("SELECT Result FROM TestRecord"), Is.EqualTo("PASS"));
+        }
+
+        [Test]
+        public async Task Should_AdmitOnlyOneRunningSession_When_TwoImportsStartTogether()
+        {
+            var path = Workbook(Row("SN-1"));
+            var staged = await _service.StageAsync(path);
+            var first = _service.StartAsync(Request(staged.File));
+            var second = _service.StartAsync(Request(staged.File));
+            await Task.WhenAll(first, second);
+
+            var results = new[] { first.Result, second.Result };
+            Assert.That(results.Count(item => item.Committed), Is.EqualTo(1));
+            Assert.That(results.Count(item => item.Reason == Yme009ExpectedReadReasons.ExistingRunningSession), Is.EqualTo(1));
+            Assert.That(await _storage.GetYme009RunningSessionsAsync(), Has.Count.EqualTo(1));
+            Assert.That(Count("SELECT COUNT(*) FROM TestSession"), Is.EqualTo(1));
+            Assert.That(Count("SELECT COUNT(*) FROM Yme009ExpectedDataSet"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Should_AdmitOnlyOneRunningSession_When_TwoCreatesStartTogether()
+        {
+            var first = new SessionLifecycleService(_storage);
+            var second = new SessionLifecycleService(_storage);
+            var left = first.BeginYme009RunningSessionAsync("ORD", "ORD", "P", Yme009Product.Code);
+            var right = second.BeginYme009RunningSessionAsync("ORD", "ORD", "P", Yme009Product.Code);
+            await Task.WhenAll(left, right);
+
+            var results = new[] { left.Result, right.Result };
+            Assert.That(results.Count(item => item.Kind == Yme009RunningAdmissionKind.Created), Is.EqualTo(1));
+            Assert.That(results.Count(item => item.Kind == Yme009RunningAdmissionKind.Existing), Is.EqualTo(1));
+            Assert.That(await _storage.GetYme009RunningSessionsAsync(), Has.Count.EqualTo(1));
+            Assert.That(Count("SELECT COUNT(*) FROM TestSession"), Is.EqualTo(1));
         }
 
         [Test]

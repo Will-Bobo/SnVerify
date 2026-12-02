@@ -134,6 +134,33 @@ LIMIT 1";
                 try
                 {
                     transaction = _connection.BeginTransaction();
+                    var running = ReadYme009RunningSessions(transaction);
+                    if (running.Count > 1)
+                    {
+                        RollbackImport(ref transaction);
+                        return new Yme009ExpectedImportResult(
+                            Yme009ExpectedReadStatus.Rejected,
+                            Yme009ExpectedReadReasons.MultipleRunningSessions,
+                            false,
+                            0,
+                            0,
+                            string.Empty);
+                    }
+
+                    if (running.Count == 1)
+                    {
+                        var existing = running[0];
+                        RollbackImport(ref transaction);
+                        return new Yme009ExpectedImportResult(
+                            Yme009ExpectedReadStatus.Rejected,
+                            Yme009ExpectedReadReasons.ExistingRunningSession,
+                            false,
+                            existing.SessionId,
+                            existing.RecordCount,
+                            string.Empty,
+                            existing);
+                    }
+
                     var sessionId = InsertSession(transaction, request);
                     var dataSetId = InsertDataSet(transaction, sessionId, request);
                     var read = Yme009ExpectedWorkbook.ReadForImport(request.FilePath, row => InsertDevice(transaction, dataSetId, row));
@@ -304,7 +331,52 @@ WHERE Id = @Id";
                     if (_connection == null || _connection.State != System.Data.ConnectionState.Open)
                         throw new InvalidOperationException("数据库连接未初始化或已关闭");
 
+                    return (IReadOnlyList<Yme009RunningSession>)ReadYme009RunningSessions(null);
+                }
+            });
+        }
+
+        public async Task<Yme009RunningAdmission> TryInsertYme009RunningSessionAsync(int orderId, string sessionName, DateTime startTime)
+        {
+            if (orderId <= 0)
+                throw new ArgumentException("OrderId 必须大于 0", nameof(orderId));
+            if (string.IsNullOrWhiteSpace(sessionName))
+                throw new ArgumentException("SessionName 不能为空", nameof(sessionName));
+
+            EnsureConnectionInitialized();
+            return await Task.Run(() =>
+            {
+                lock (_lockObject)
+                {
+                    if (_connection == null || _connection.State != System.Data.ConnectionState.Open)
+                        throw new InvalidOperationException("数据库连接未初始化或已关闭");
+
+                    var running = ReadYme009RunningSessions(null);
+                    if (running.Count > 1)
+                        return Yme009RunningAdmission.Conflict();
+                    if (running.Count == 1)
+                        return Yme009RunningAdmission.Existing(running[0]);
+
                     const string sql = @"
+INSERT INTO TestSession (SessionName, OrderId, StartTime, EndTime, Status)
+VALUES (@SessionName, @OrderId, @StartTime, NULL, @Status)";
+                    using (var command = new SQLiteCommand(sql, _connection))
+                    {
+                        command.Parameters.AddWithValue("@SessionName", sessionName);
+                        command.Parameters.AddWithValue("@OrderId", orderId);
+                        command.Parameters.AddWithValue("@StartTime", startTime);
+                        command.Parameters.AddWithValue("@Status", Yme009SessionStatus.Running);
+                        command.ExecuteNonQuery();
+                    }
+
+                    return Yme009RunningAdmission.Created(ReadLastInsertId(), sessionName);
+                }
+            });
+        }
+
+        private List<Yme009RunningSession> ReadYme009RunningSessions(SQLiteTransaction transaction)
+        {
+            const string sql = @"
 SELECT s.Id, s.SessionName, o.OrderName, p.ProductName, p.ProductCode, d.FileName, d.RecordCount
 FROM TestSession s
 INNER JOIN ""Order"" o ON o.Id = s.OrderId
@@ -313,30 +385,30 @@ LEFT JOIN Yme009ExpectedDataSet d ON d.SessionId = s.Id
 WHERE s.Status = @Status
   AND p.ProductCode = @ProductCode
 ORDER BY s.Id ASC";
-                    var rows = new List<Yme009RunningSession>();
-                    using (var command = new SQLiteCommand(sql, _connection))
+            var rows = new List<Yme009RunningSession>();
+            using (var command = transaction == null
+                ? new SQLiteCommand(sql, _connection)
+                : new SQLiteCommand(sql, _connection, transaction))
+            {
+                command.Parameters.AddWithValue("@Status", Yme009SessionStatus.Running);
+                command.Parameters.AddWithValue("@ProductCode", Yme009Product.Code);
+                using (var reader = command.ExecuteReader())
+                {
+                    while (reader.Read())
                     {
-                        command.Parameters.AddWithValue("@Status", Yme009SessionStatus.Running);
-                        command.Parameters.AddWithValue("@ProductCode", Yme009Product.Code);
-                        using (var reader = command.ExecuteReader())
-                        {
-                            while (reader.Read())
-                            {
-                                rows.Add(new Yme009RunningSession(
-                                    reader.GetInt32(0),
-                                    reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
-                                    reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
-                                    reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
-                                    reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
-                                    reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
-                                    reader.IsDBNull(6) ? 0 : reader.GetInt32(6)));
-                            }
-                        }
+                        rows.Add(new Yme009RunningSession(
+                            reader.GetInt32(0),
+                            reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                            reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                            reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
+                            reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
+                            reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
+                            reader.IsDBNull(6) ? 0 : reader.GetInt32(6)));
                     }
-
-                    return (IReadOnlyList<Yme009RunningSession>)rows;
                 }
-            });
+            }
+
+            return rows;
         }
 
         public async Task MarkYme009SessionRunningAsync(string sessionName)

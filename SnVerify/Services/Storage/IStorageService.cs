@@ -4,6 +4,7 @@
 /// Human review and refinement may follow.
 /// </remarks>
 
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using SnVerify.Domain.Export;
@@ -284,6 +285,12 @@ namespace SnVerify.Services.Storage
         /// 不把 Status 为 NULL 或 EndTime 为空当成进行中。
         /// </summary>
         Task<IReadOnlyList<Yme009RunningSession>> GetYme009RunningSessionsAsync();
+
+        /// <summary>
+        /// 在存储锁内创建一条 YME009 Running Session。
+        /// 已有唯一进行中任务时不插入并返回该任务；多于一条时不插入、不选择、不结束。
+        /// </summary>
+        Task<Yme009RunningAdmission> TryInsertYme009RunningSessionAsync(int orderId, string sessionName, DateTime startTime);
 
         /// <summary>
         /// 将指定 YME009 任务标为进行中。只更新 Status 为 NULL 或已经是 Running 的行，不改写已结束任务。

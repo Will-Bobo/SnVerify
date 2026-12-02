@@ -107,6 +107,7 @@ namespace SnVerify.Tests.Services
             var firstPath = CreateWorkbook(new[] { "SN-1", "AA:01", "1", "2" });
             var secondPath = CreateWorkbook(new[] { "SN-1", "BB:02", "3", "4" });
             var first = await ImportAsync(firstPath, Yme009ExpectedWorkbook.Read(firstPath, null).Sha256, "BATCH-A");
+            await _storage.CompleteYme009SessionAsync("BATCH-A");
             var second = await ImportAsync(secondPath, Yme009ExpectedWorkbook.Read(secondPath, null).Sha256, "BATCH-B");
 
             var fromFirst = await _storage.FindYme009ExpectedDeviceAsync(first.SessionId, "SN-1");

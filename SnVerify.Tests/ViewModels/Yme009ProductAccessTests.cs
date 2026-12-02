@@ -135,7 +135,7 @@ namespace SnVerify.Tests.ViewModels
             vm.StartBatchCommand.Execute(null);
             await WaitUntilAsync(() => vm.SessionSnapshot != null && vm.SessionSnapshot.IsActive);
 
-            session.Verify(s => s.CreateAndStartSession("ORD-YME", "ORD-YME", "P-YME", Yme009Product.Code), Times.Once);
+            session.Verify(s => s.BeginYme009RunningSessionAsync("ORD-YME", "ORD-YME", "P-YME", Yme009Product.Code), Times.Once);
             storage.Verify(s => s.GetInternalSessionIdBySessionNameAsync(sessionName), Times.Once);
             parameter.Verify(p => p.SaveParameterAsync(It.Is<VerificationParameter>(v =>
                 v.SessionId == 42 &&
@@ -178,7 +178,7 @@ namespace SnVerify.Tests.ViewModels
             vm.StartBatchCommand.Execute(null);
             await WaitUntilAsync(() => vm.SessionSnapshot != null && vm.SessionSnapshot.IsActive);
 
-            session.Verify(s => s.CreateAndStartSession("ORD-YME", "ORD-YME", "P-YME", Yme009Product.Code), Times.Once);
+            session.Verify(s => s.BeginYme009RunningSessionAsync("ORD-YME", "ORD-YME", "P-YME", Yme009Product.Code), Times.Once);
         }
 
         [Test]
@@ -212,7 +212,7 @@ namespace SnVerify.Tests.ViewModels
             vm.StartBatchCommand.Execute(null);
             await WaitUntilAsync(() => vm.SessionSnapshot != null && vm.SessionSnapshot.IsActive);
 
-            session.Verify(s => s.CreateAndStartSession("ORD-YME", "ORD-YME", "P-YME", Yme009Product.Code), Times.Once);
+            session.Verify(s => s.BeginYme009RunningSessionAsync("ORD-YME", "ORD-YME", "P-YME", Yme009Product.Code), Times.Once);
         }
 
         [Test]
@@ -693,7 +693,9 @@ namespace SnVerify.Tests.ViewModels
             vm.ProjectIdInput = projectId;
             vm.OrderIdInput = orderId;
             storage.Setup(s => s.ProjectNameExistsAsync(projectId)).ReturnsAsync(false);
-            session.Setup(s => s.CreateAndStartSession(orderId, orderId, projectId, Yme009Product.Code)).Returns(sessionName);
+            session.Setup(s => s.BeginYme009RunningSessionAsync(orderId, orderId, projectId, Yme009Product.Code))
+                .Callback(() => session.Setup(x => x.Snapshot).Returns(SessionSnapshot.Active(sessionName, orderId, DateTime.Now)))
+                .ReturnsAsync(Yme009RunningAdmission.Created(1, sessionName));
         }
 
         private static void SetupExistingVersion(Mock<IStorageService> storage, string projectName, string orderName, string version)

@@ -5,6 +5,7 @@
 
 using System.Threading.Tasks;
 using SnVerify.Domain.Models;
+using SnVerify.Domain.Product;
 using SnVerify.Domain.State;
 
 namespace SnVerify.Services.Session
@@ -53,6 +54,22 @@ namespace SnVerify.Services.Session
         /// 结束当前活动 Session。
         /// </summary>
         void EndSession();
+
+        /// <summary>
+        /// 解除当前页面对 Session 的内存绑定，快照回到空闲。
+        /// 不更新数据库状态，不写结束时间，不删除检测数据。
+        /// </summary>
+        void DetachSession();
+
+        /// <summary>
+        /// 为 YME009 开始一条任务。存储锁内保证最多新增一条 Running：
+        /// 没有进行中任务时创建，已有唯一任务时返回原任务，多于一条时拒绝。
+        /// </summary>
+        Task<Yme009RunningAdmission> BeginYme009RunningSessionAsync(
+            string orderId,
+            string orderName = null,
+            string projectId = null,
+            string productCode = null);
 
         /// <summary>
         /// 当前活动 SessionId；无活动时为 null。

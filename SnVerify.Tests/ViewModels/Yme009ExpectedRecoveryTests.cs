@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
 using System.Threading;
@@ -236,15 +237,15 @@ namespace SnVerify.Tests.ViewModels
             var session = new Mock<ISessionLifecycleService>();
             var round = new Mock<IYme009RoundCoordinator>();
             session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Idle());
-            session.Setup(item => item.CreateAndStartSession("ORD", "ORD", "P", Yme009Product.Code))
+            session.Setup(item => item.BeginYme009RunningSessionAsync("ORD", "ORD", "P", Yme009Product.Code))
                 .Callback(() => session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Active("S-1", "ORD", DateTime.Now)))
-                .Returns("S-1");
+                .ReturnsAsync(Yme009RunningAdmission.Created(1, "S-1"));
             var vm = CreateNoExcelViewModel(session.Object, round.Object, null);
 
             vm.StartBatchCommand.Execute(null);
             await WaitUntilAsync(() => vm.IsSessionReadyForTest, 5000);
 
-            session.Verify(item => item.CreateAndStartSession("ORD", "ORD", "P", Yme009Product.Code), Times.Once);
+            session.Verify(item => item.BeginYme009RunningSessionAsync("ORD", "ORD", "P", Yme009Product.Code), Times.Once);
             Assert.That(vm.IsYme009ScanAllowed, Is.True);
             Assert.That(vm.Yme009StatusTitle, Is.Not.EqualTo(Yme009ExpectedOperatorText.ReadyTitle));
         }
@@ -256,9 +257,9 @@ namespace SnVerify.Tests.ViewModels
             var round = new Mock<IYme009RoundCoordinator>();
             var parameter = new Mock<IParameterService>();
             session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Idle());
-            session.Setup(item => item.CreateAndStartSession("ORD", "ORD", "P", Yme009Product.Code))
+            session.Setup(item => item.BeginYme009RunningSessionAsync("ORD", "ORD", "P", Yme009Product.Code))
                 .Callback(() => session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Active("S-1", "ORD", DateTime.Now)))
-                .Returns("S-1");
+                .ReturnsAsync(Yme009RunningAdmission.Created(1, "S-1"));
             parameter.Setup(item => item.SaveParameterAsync(It.IsAny<VerificationParameter>()))
                 .ThrowsAsync(new IOException("parameter"));
             var vm = CreateNoExcelViewModel(session.Object, round.Object, parameter.Object);
@@ -273,7 +274,7 @@ namespace SnVerify.Tests.ViewModels
 
             vm.StartBatchCommand.Execute(null);
             await Task.Delay(200);
-            session.Verify(item => item.CreateAndStartSession(
+            session.Verify(item => item.BeginYme009RunningSessionAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
         }
 
@@ -585,6 +586,103 @@ SELECT 'ORD_EXTRA', OrderId, StartTime, NULL, 'Running' FROM TestSession LIMIT 1
             }
         }
 
+        [Test]
+        public async Task Should_NotPromptOrActivate_When_SelectingYme009WithoutRunningSession()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                host.Vm.SuppressAutomaticYme009Restore = true;
+                host.Vm.SelectedProductCode = "KM001";
+                host.Vm.SuppressAutomaticYme009Restore = false;
+                host.Vm.SelectedProductCode = Yme009Product.Code;
+                await Task.Delay(200);
+
+                Assert.That(host.Vm.IsSessionActive, Is.False);
+                Assert.That(host.Vm.IsProductCodeComboBoxEnabled, Is.True);
+                Assert.That(host.Lifecycle.Snapshot.IsActive, Is.False);
+                Assert.That(Count(host, "SELECT COUNT(*) FROM TestSession"), Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task Should_RestoreWithoutPrompt_When_OneRunningSessionExists()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                await host.StageFileAsync("expected.xlsx", "SN-1");
+                host.Vm.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.Vm.IsSessionReadyForTest, 5000);
+                var sessionId = Convert.ToInt32(Scalar(host, "SELECT Id FROM TestSession"));
+                var sessionName = Scalar(host, "SELECT SessionName FROM TestSession") as string;
+
+                var restarted = host.OpenRestarted();
+                await WaitUntilAsync(() => restarted.IsSessionActive, 5000);
+
+                Assert.That(restarted.IsSessionReadyForTest, Is.False);
+                Assert.That(restarted.ProjectIdInput, Is.EqualTo("P"));
+                Assert.That(restarted.OrderIdInput, Is.EqualTo("ORD"));
+                Assert.That(restarted.ExpectedAndroidVersion, Is.EqualTo("SW-1"));
+                Assert.That(restarted.Yme009ExpectedSummary, Does.Contain("expected.xlsx"));
+                Assert.That(restarted.IsProductCodeComboBoxEnabled, Is.True);
+                Assert.That(restarted.SelectYme009ExpectedFileCommand.CanExecute(null), Is.False);
+                Assert.That(host.Lifecycle.GetCurrentSessionId(), Is.EqualTo(sessionName));
+                Assert.That(await host.Storage.GetInternalSessionIdBySessionNameAsync(restarted.SessionSnapshot.SessionId), Is.EqualTo(sessionId));
+                Assert.That(Count(host, "SELECT COUNT(*) FROM TestSession"), Is.EqualTo(1));
+                host.Dialog.Verify(item => item.Confirm(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+            }
+        }
+
+        [Test]
+        public async Task Should_RestoreOriginalSession_When_StartIsRequestedWhileOneRunningSessionExists()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                await host.StageFileAsync("expected.xlsx", "SN-1");
+                host.Vm.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.Vm.IsSessionReadyForTest, 5000);
+                var originalId = Convert.ToInt32(Scalar(host, "SELECT Id FROM TestSession"));
+                var originalName = Scalar(host, "SELECT SessionName FROM TestSession") as string;
+                Execute(host, "INSERT INTO TestRecord (SessionId, StickerSN, Result, VerifyTime) VALUES (" + originalId + ", 'SN-1', 'PASS', '2026-11-25 10:00:00')");
+
+                var restarted = host.OpenRestarted(false);
+                restarted.ProjectIdInput = "P2";
+                restarted.OrderIdInput = "ORD2";
+                restarted.ExpectedAndroidVersion = "SW-2";
+                await host.StageFileAsync("next.xlsx", "SN-2");
+                restarted.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => restarted.IsSessionActive, 5000);
+
+                Assert.That(Count(host, "SELECT COUNT(*) FROM TestSession"), Is.EqualTo(1));
+                Assert.That(Count(host, "SELECT COUNT(*) FROM Yme009ExpectedDataSet"), Is.EqualTo(1));
+                Assert.That(Scalar(host, "SELECT FileName FROM Yme009ExpectedDataSet WHERE SessionId = " + originalId), Is.EqualTo("expected.xlsx"));
+                Assert.That(Scalar(host, "SELECT Status FROM TestSession WHERE Id = " + originalId), Is.EqualTo(Yme009SessionStatus.Running));
+                Assert.That(Scalar(host, "SELECT Result FROM TestRecord"), Is.EqualTo("PASS"));
+                Assert.That(host.Lifecycle.GetCurrentSessionId(), Is.EqualTo(originalName));
+                Assert.That(restarted.ProjectIdInput, Is.EqualTo("P"));
+                Assert.That(restarted.OrderIdInput, Is.EqualTo("ORD"));
+                Assert.That(restarted.Yme009ExpectedSummary, Does.Contain("expected.xlsx"));
+            }
+        }
+
+        [Test]
+        public async Task Should_NotRestore_When_ProductIsNotYme009()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                await host.StageFileAsync("expected.xlsx", "SN-1");
+                host.Vm.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.Vm.IsSessionReadyForTest, 5000);
+
+                var restarted = host.OpenRestarted(false);
+                restarted.SelectedProductCode = "KM001";
+                await restarted.RestoreYme009RunningSessionAsync();
+
+                Assert.That(restarted.IsSessionActive, Is.False);
+                Assert.That(restarted.SelectedProductCode, Is.EqualTo("KM001"));
+                Assert.That(Scalar(host, "SELECT Status FROM TestSession"), Is.EqualTo(Yme009SessionStatus.Running));
+            }
+        }
+
         [Test, Timeout(8000)]
         public void Should_ShowRestoreErrorWithoutBlockingDispatcher_When_ActivationThrows()
         {
@@ -645,8 +743,272 @@ SELECT 'ORD_EXTRA', OrderId, StartTime, NULL, 'Running' FROM TestSession LIMIT 1
             }
 
             Assert.That(vm.IsSessionActive, Is.False);
-            Assert.That(warning, Is.EqualTo("无法恢复未结束的检测任务。"));
+            Assert.That(warning, Is.EqualTo(Yme009ExpectedOperatorText.RestoreFailed));
             session.Verify(item => item.StartSession(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_SwitchWorkspaceWithoutCompletingSession_When_Yme009StationIsIdle()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                await host.StageFileAsync("expected.xlsx", "SN-1");
+                host.Vm.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.Vm.IsSessionReadyForTest, 5000);
+                var sessionId = Convert.ToInt32(Scalar(host, "SELECT Id FROM TestSession"));
+                var sessionName = Scalar(host, "SELECT SessionName FROM TestSession") as string;
+                Execute(host, "INSERT INTO TestRecord (SessionId, StickerSN, Result, VerifyTime) VALUES (" + sessionId + ", 'SN-1', 'PASS', '2026-11-25 10:00:00')");
+                Assert.That(host.Vm.IsProductCodeComboBoxEnabled, Is.True);
+
+                host.Vm.SelectedProductCode = "KM001";
+
+                Assert.That(host.Vm.SelectedProductCode, Is.EqualTo("KM001"));
+                Assert.That(host.Vm.IsSessionActive, Is.False);
+                Assert.That(host.Vm.ProjectIdInput, Is.Empty);
+                Assert.That(host.Vm.OrderIdInput, Is.Empty);
+                Assert.That(host.Vm.ExpectedAndroidVersion, Is.Empty);
+                Assert.That(host.Vm.Yme009ExpectedSummary, Is.EqualTo("未选择"));
+                Assert.That(host.Lifecycle.Snapshot.IsActive, Is.False);
+                Assert.That(host.Lifecycle.Snapshot.EndTime, Is.Null);
+                Assert.That(Scalar(host, "SELECT Status FROM TestSession WHERE Id = " + sessionId), Is.EqualTo(Yme009SessionStatus.Running));
+                Assert.That(Scalar(host, "SELECT EndTime FROM TestSession WHERE Id = " + sessionId), Is.Null.Or.EqualTo(DBNull.Value));
+                Assert.That(Scalar(host, "SELECT FileName FROM Yme009ExpectedDataSet WHERE SessionId = " + sessionId), Is.EqualTo("expected.xlsx"));
+                Assert.That(Scalar(host, "SELECT Result FROM TestRecord WHERE SessionId = " + sessionId), Is.EqualTo("PASS"));
+
+                host.Vm.SelectedProductCode = Yme009Product.Code;
+                await WaitUntilAsync(() => host.Vm.IsSessionActive, 5000);
+
+                Assert.That(host.Lifecycle.GetCurrentSessionId(), Is.EqualTo(sessionName));
+                Assert.That(Count(host, "SELECT COUNT(*) FROM TestSession"), Is.EqualTo(1));
+                Assert.That(Count(host, "SELECT COUNT(*) FROM Yme009ExpectedDataSet"), Is.EqualTo(1));
+                Assert.That(host.Vm.ProjectIdInput, Is.EqualTo("P"));
+                Assert.That(host.Vm.OrderIdInput, Is.EqualTo("ORD"));
+                Assert.That(host.Vm.Yme009ExpectedSummary, Does.Contain("expected.xlsx"));
+                Assert.That(host.Vm.Yme009ExpectedSummary, Does.Not.Contain("未选择"));
+            }
+        }
+
+        [Test]
+        public async Task Should_RejectProductSwitch_When_Yme009RoundIsRunning()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                var hold = new TaskCompletionSource<Yme009RoundResult>();
+                host.Round.Setup(item => item.RunAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                    .Returns(hold.Task);
+                host.Vm.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.Vm.IsSessionReadyForTest, 5000);
+
+                var scan = host.Vm.HandleScanInputAsync("SN-ROUND");
+                await WaitUntilAsync(() => host.Vm.IsProcessing);
+                Assert.That(host.Vm.IsProductCodeComboBoxEnabled, Is.False);
+
+                host.Vm.SelectedProductCode = "KM001";
+
+                Assert.That(host.Vm.SelectedProductCode, Is.EqualTo(Yme009Product.Code));
+                Assert.That(host.Vm.IsSessionActive, Is.True);
+                hold.SetException(new InvalidOperationException("停止本轮测试"));
+                await scan;
+                Assert.That(Scalar(host, "SELECT Status FROM TestSession"), Is.EqualTo(Yme009SessionStatus.Running));
+            }
+        }
+
+        [Test]
+        public async Task Should_CreateRunningSession_When_NoRunningSessionExists()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                host.Vm.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.Vm.IsSessionReadyForTest, 5000);
+
+                Assert.That(Count(host, "SELECT COUNT(*) FROM TestSession"), Is.EqualTo(1));
+                Assert.That(Scalar(host, "SELECT Status FROM TestSession"), Is.EqualTo(Yme009SessionStatus.Running));
+                Assert.That(host.Vm.IsSessionActive, Is.True);
+            }
+        }
+
+        [Test]
+        public async Task Should_RejectCreate_When_MultipleRunningSessionsExist()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                host.Vm.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.Vm.IsSessionReadyForTest, 5000);
+                Execute(host, @"
+INSERT INTO TestSession (SessionName, OrderId, StartTime, EndTime, Status)
+SELECT 'ORD_EXTRA', OrderId, StartTime, NULL, 'Running' FROM TestSession LIMIT 1");
+                var warnings = host.WarningCount;
+                var restarted = host.OpenRestarted(false);
+                restarted.ProjectIdInput = "P2";
+                restarted.OrderIdInput = "ORD2";
+                restarted.ExpectedAndroidVersion = "SW-2";
+
+                restarted.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.WarningCount > warnings);
+
+                Assert.That(host.LastWarning, Does.Contain("多个未结束的检测任务"));
+                Assert.That(restarted.IsSessionActive, Is.False);
+                Assert.That(Count(host, "SELECT COUNT(*) FROM TestSession"), Is.EqualTo(2));
+                Assert.That(await host.Storage.GetYme009RunningSessionsAsync(), Has.Count.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public async Task Should_LeaveRunningSession_When_ViewIsAbandonedWithoutEndBatch()
+        {
+            using (var host = await Host.CreateAsync())
+            {
+                host.Vm.StartBatchCommand.Execute(null);
+                await WaitUntilAsync(() => host.Vm.IsSessionReadyForTest, 5000);
+                var sessionId = Convert.ToInt32(Scalar(host, "SELECT Id FROM TestSession"));
+
+                host.OpenRestarted(false);
+
+                Assert.That(Scalar(host, "SELECT Status FROM TestSession WHERE Id = " + sessionId), Is.EqualTo(Yme009SessionStatus.Running));
+                Assert.That(Scalar(host, "SELECT EndTime FROM TestSession WHERE Id = " + sessionId), Is.Null.Or.EqualTo(DBNull.Value));
+            }
+        }
+
+        [Test]
+        public void Should_DropStaleRestore_When_ProductChangesBeforeQueryReturns()
+        {
+            var query = new TaskCompletionSource<IReadOnlyList<Yme009RunningSession>>();
+            var session = new Mock<ISessionLifecycleService>();
+            var storage = new Mock<IStorageService>();
+            session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Idle());
+            session.Setup(item => item.DetachSession())
+                .Callback(() => session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Idle()));
+            storage.Setup(item => item.GetYme009RunningSessionsAsync()).Returns(() => query.Task);
+            var vm = CreateRestoreProbe(session, storage);
+            vm.SuppressAutomaticYme009Restore = true;
+            vm.SelectedProductCode = Yme009Product.Code;
+
+            var context = new QueueSynchronizationContext();
+            var previous = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(context);
+            try
+            {
+                var restore = vm.RestoreYme009RunningSessionAsync();
+                vm.SelectedProductCode = "KM001";
+                vm.ProjectIdInput = "KM-PROJECT";
+                vm.OrderIdInput = "KM-ORDER";
+                query.SetResult(new[]
+                {
+                    new Yme009RunningSession(8, "STALE", "ORD", "P", Yme009Product.Code, "expected.xlsx", 1)
+                });
+                PumpUntil(context, restore);
+
+                Assert.That(vm.SelectedProductCode, Is.EqualTo("KM001"));
+                Assert.That(vm.ProjectIdInput, Is.EqualTo("KM-PROJECT"));
+                Assert.That(vm.OrderIdInput, Is.EqualTo("KM-ORDER"));
+                Assert.That(vm.IsSessionActive, Is.False);
+                Assert.That(vm.Yme009ExpectedSummary, Does.Not.Contain("expected.xlsx"));
+                session.Verify(item => item.StartSessionAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previous);
+            }
+        }
+
+        [Test]
+        public void Should_RestoreLatestSelection_When_ProductReturnsToYme009BeforeQueryReturns()
+        {
+            var calls = 0;
+            var first = new TaskCompletionSource<IReadOnlyList<Yme009RunningSession>>();
+            var second = new TaskCompletionSource<IReadOnlyList<Yme009RunningSession>>();
+            var session = new Mock<ISessionLifecycleService>();
+            var storage = new Mock<IStorageService>();
+            session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Idle());
+            session.Setup(item => item.StartSessionAsync(It.IsAny<string>(), It.IsAny<string>()))
+                .Callback<string, string>((name, order) =>
+                    session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Active(name, order, DateTime.Now)))
+                .Returns(Task.CompletedTask);
+            session.Setup(item => item.DetachSession())
+                .Callback(() => session.Setup(item => item.Snapshot).Returns(SessionSnapshot.Idle()));
+            storage.Setup(item => item.GetYme009RunningSessionsAsync())
+                .Returns(() =>
+                {
+                    calls++;
+                    return calls == 1 ? first.Task : second.Task;
+                });
+            var vm = CreateRestoreProbe(session, storage);
+            vm.SuppressAutomaticYme009Restore = true;
+            vm.SelectedProductCode = Yme009Product.Code;
+
+            var context = new QueueSynchronizationContext();
+            var previous = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(context);
+            try
+            {
+                var restore = vm.RestoreYme009RunningSessionAsync();
+                vm.SelectedProductCode = "KM001";
+                vm.SelectedProductCode = Yme009Product.Code;
+                first.SetResult(new[]
+                {
+                    new Yme009RunningSession(1, "STALE", "OLD", "OLD-P", Yme009Product.Code, "old.xlsx", 1)
+                });
+                PumpUntil(context, Task.Run(async () =>
+                {
+                    while (calls < 2 && !restore.IsCompleted)
+                        await Task.Delay(10);
+                }));
+                second.SetResult(new[]
+                {
+                    new Yme009RunningSession(2, "FINAL", "ORD", "P", Yme009Product.Code, "final.xlsx", 4)
+                });
+                PumpUntil(context, restore);
+                PumpUntil(context, Task.Run(async () =>
+                {
+                    var start = DateTime.UtcNow;
+                    while (vm.ProjectIdInput != "P")
+                    {
+                        if ((DateTime.UtcNow - start).TotalMilliseconds > 5000)
+                            break;
+                        await Task.Delay(10);
+                    }
+                }));
+
+                Assert.That(vm.SelectedProductCode, Is.EqualTo(Yme009Product.Code));
+                Assert.That(vm.ProjectIdInput, Is.EqualTo("P"));
+                Assert.That(vm.Yme009ExpectedSummary, Does.Contain("final.xlsx"));
+                Assert.That(vm.SessionSnapshot.SessionId, Is.EqualTo("FINAL"));
+                session.Verify(item => item.StartSessionAsync("STALE", It.IsAny<string>()), Times.Never);
+                session.Verify(item => item.StartSessionAsync("FINAL", "ORD"), Times.Once);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previous);
+            }
+        }
+
+        private static MainViewModel CreateRestoreProbe(Mock<ISessionLifecycleService> session, Mock<IStorageService> storage)
+        {
+            var dialog = new Mock<IUserDialogService>();
+            var logging = new Mock<ILoggingService>();
+            var versionFlow = new Mock<IVersionVerificationFlowService>();
+            var flowFactory = new Mock<IVerificationFlowServiceFactory>();
+            logging.Setup(item => item.Snapshot).Returns(LoggingSnapshot.Idle());
+            versionFlow.Setup(item => item.Snapshot).Returns(VerificationSnapshot.Idle());
+            flowFactory.Setup(item => item.Create(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+                .Returns(Mock.Of<IVerificationFlowService>(item => item.Snapshot == VerificationSnapshot.Idle()));
+            var vm = new MainViewModel(
+                session.Object,
+                flowFactory.Object,
+                logging.Object,
+                storage.Object,
+                Mock.Of<IAdbAccessService>(),
+                Mock.Of<IExportAggregationService>(),
+                Mock.Of<IOrderNameValidator>(),
+                dialog.Object,
+                versionFlow.Object,
+                Path.GetTempPath(),
+                new ProductRegistryAdapter(),
+                Mock.Of<IParameterService>(),
+                Mock.Of<IDeviceAccessService>(),
+                Mock.Of<IYme009RoundCoordinator>());
+            vm.ExpectedAndroidVersion = string.Empty;
+            return vm;
         }
 
         private static void PumpUntil(QueueSynchronizationContext context, Task task, int timeoutMs = 5000)

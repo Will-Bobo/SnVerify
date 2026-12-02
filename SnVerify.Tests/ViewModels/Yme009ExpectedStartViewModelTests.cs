@@ -26,7 +26,7 @@ namespace SnVerify.Tests.ViewModels
             vm.StartBatchCommand.Execute(null);
             await WaitUntilAsync(() => vm.SessionSnapshot != null && vm.SessionSnapshot.IsActive);
 
-            session.Verify(s => s.CreateAndStartSession("ORD", "ORD", "P", Yme009Product.Code), Times.Once);
+            session.Verify(s => s.BeginYme009RunningSessionAsync("ORD", "ORD", "P", Yme009Product.Code), Times.Once);
             expected.Verify(s => s.StartAsync(It.IsAny<Yme009ExpectedStartRequest>()), Times.Never);
             Assert.That(vm.Yme009StatusTitle, Is.Not.EqualTo(Yme009ExpectedOperatorText.ImportingTitle));
             Assert.That(vm.Yme009StatusTitle, Is.Not.EqualTo(Yme009ExpectedOperatorText.ReadyTitle));
@@ -253,9 +253,9 @@ namespace SnVerify.Tests.ViewModels
             vm.OrderIdInput = "ORD";
             vm.ExpectedAndroidVersion = "SW-1";
             storage.Setup(s => s.ProjectNameExistsAsync("P")).ReturnsAsync(false);
-            session.Setup(s => s.CreateAndStartSession("ORD", "ORD", "P", Yme009Product.Code))
+            session.Setup(s => s.BeginYme009RunningSessionAsync("ORD", "ORD", "P", Yme009Product.Code))
                 .Callback(() => session.Setup(x => x.Snapshot).Returns(SessionSnapshot.Active(sessionName, "ORD", DateTime.Now)))
-                .Returns(sessionName);
+                .ReturnsAsync(Yme009RunningAdmission.Created(1, sessionName));
         }
 
         private static async Task StageAsync(

@@ -42,25 +42,6 @@ namespace SnVerify.Services.ExpectedData
             if (string.IsNullOrWhiteSpace(request.ProjectId) || string.IsNullOrWhiteSpace(request.OrderId))
                 throw new ArgumentException("项目名和订单名不能为空。", nameof(request));
 
-            var runningPending = _storage.GetYme009RunningSessionsAsync();
-            if (runningPending != null)
-            {
-                var running = await runningPending.ConfigureAwait(false);
-                if (running != null && running.Count > 0)
-                {
-                    try
-                    {
-                        await _storage.EnsureYme009ExpectedDataReplaceAllowedAsync(running[0].SessionId).ConfigureAwait(false);
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        return Fail(Yme009ExpectedReadReasons.SessionStillRunning, Yme009ExpectedOperatorText.SessionStillRunning);
-                    }
-
-                    return Fail(Yme009ExpectedReadReasons.SessionStillRunning, Yme009ExpectedOperatorText.SessionStillRunning);
-                }
-            }
-
             var path = request.File.FilePath;
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return Fail(Yme009ExpectedReadReasons.FileUnreadable, Yme009ExpectedOperatorText.FileUnavailable);
@@ -89,6 +70,22 @@ namespace SnVerify.Services.ExpectedData
                 FilePath = path,
                 ExpectedSha256 = request.File.Sha256
             }).ConfigureAwait(false);
+
+            if (imported.Reason == Yme009ExpectedReadReasons.ExistingRunningSession && imported.ExistingSession != null)
+            {
+                var existing = imported.ExistingSession;
+                return new Yme009ExpectedStartResult(
+                    false,
+                    existing.SessionName,
+                    existing.SessionId,
+                    existing.RecordCount,
+                    imported.Reason,
+                    string.Empty,
+                    existing);
+            }
+
+            if (imported.Reason == Yme009ExpectedReadReasons.MultipleRunningSessions)
+                return Fail(imported.Reason, Yme009ExpectedOperatorText.MultipleRunningSessions);
 
             if (!imported.Committed)
                 return Fail(imported.Reason, MessageForImport(imported.Reason));
@@ -137,23 +134,42 @@ namespace SnVerify.Services.ExpectedData
             }
             else
             {
-                productId = await _storage.CreateProductAsync(new Product
+                try
                 {
-                    ProductName = projectId,
-                    ProductCode = productCode,
-                    CreatedAt = at
-                }).ConfigureAwait(false);
+                    productId = await _storage.CreateProductAsync(new Product
+                    {
+                        ProductName = projectId,
+                        ProductCode = productCode,
+                        CreatedAt = at
+                    }).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    var created = await _storage.GetProductIdByProductNameAsync(projectId).ConfigureAwait(false);
+                    if (!created.HasValue)
+                        throw;
+                    productId = created.Value;
+                }
             }
 
             var orderExists = await _storage.OrderExistsByOrderNameAndProductAsync(orderName, productId).ConfigureAwait(false);
             if (!orderExists)
             {
-                await _storage.CreateOrderAsync(new Order
+                try
                 {
-                    OrderName = orderName,
-                    ProductId = productId,
-                    CreatedAt = at
-                }).ConfigureAwait(false);
+                    await _storage.CreateOrderAsync(new Order
+                    {
+                        OrderName = orderName,
+                        ProductId = productId,
+                        CreatedAt = at
+                    }).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    var created = await _storage.OrderExistsByOrderNameAndProductAsync(orderName, productId).ConfigureAwait(false);
+                    if (!created)
+                        throw;
+                }
             }
 
             var orders = await _storage.GetAllOrdersAsync().ConfigureAwait(false);

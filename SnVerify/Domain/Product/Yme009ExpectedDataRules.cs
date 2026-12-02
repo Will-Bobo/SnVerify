@@ -28,7 +28,8 @@ namespace SnVerify.Domain.Product
         public const string ParseFailed = "EXPECTED_PARSE_FAILED";
         public const string UnresolvedNoDeviceRows = "EXPECTED_UNRESOLVED_NO_DEVICE_ROWS";
         public const string UnresolvedBlankRow = "EXPECTED_UNRESOLVED_BLANK_ROW";
-        public const string SessionStillRunning = "EXPECTED_SESSION_STILL_RUNNING";
+        public const string ExistingRunningSession = "EXPECTED_EXISTING_RUNNING_SESSION";
+        public const string MultipleRunningSessions = "EXPECTED_MULTIPLE_RUNNING_SESSIONS";
     }
 
     public static class Yme009ExpectedFields
@@ -421,7 +422,8 @@ namespace SnVerify.Domain.Product
             bool committed,
             int sessionId,
             int recordCount,
-            string sha256)
+            string sha256,
+            Yme009RunningSession existingSession = null)
         {
             Status = status;
             Reason = reason;
@@ -429,6 +431,7 @@ namespace SnVerify.Domain.Product
             SessionId = sessionId;
             RecordCount = recordCount;
             Sha256 = sha256 ?? string.Empty;
+            ExistingSession = existingSession;
         }
 
         public Yme009ExpectedReadStatus Status { get; }
@@ -437,6 +440,7 @@ namespace SnVerify.Domain.Product
         public int SessionId { get; }
         public int RecordCount { get; }
         public string Sha256 { get; }
+        public Yme009RunningSession ExistingSession { get; }
     }
 
     public sealed class Yme009ExpectedDeviceLookup
@@ -517,7 +521,8 @@ namespace SnVerify.Domain.Product
             int sessionId,
             int recordCount,
             string reason,
-            string operatorMessage)
+            string operatorMessage,
+            Yme009RunningSession existingSession = null)
         {
             Committed = committed;
             SessionName = sessionName ?? string.Empty;
@@ -525,6 +530,7 @@ namespace SnVerify.Domain.Product
             RecordCount = recordCount;
             Reason = reason;
             OperatorMessage = operatorMessage ?? string.Empty;
+            ExistingSession = existingSession;
         }
 
         public bool Committed { get; }
@@ -533,6 +539,7 @@ namespace SnVerify.Domain.Product
         public int RecordCount { get; }
         public string Reason { get; }
         public string OperatorMessage { get; }
+        public Yme009RunningSession ExistingSession { get; }
     }
 
     public static class Yme009ExpectedOperatorText
@@ -552,9 +559,9 @@ namespace SnVerify.Domain.Product
         public const string UnresolvedFile = "只有表头或整行空白时如何处理尚未确认，该文件不能成为当前待用配置。";
         public const string CommittedButStartFailed = "预期数据已经写入，但测试启动未能完成。";
         public const string ExpectedDataLocked = "当前检测任务的预期数据已锁定，不能替换。";
-        public const string SessionStillRunning = "已有未结束的检测任务，不能导入新的预期数据。";
-        public const string MultipleRunningSessions = "存在多个未结束的检测任务，已停止自动恢复。请先处理重复任务后再继续。";
+        public const string MultipleRunningSessions = "存在多个未结束的检测任务。程序不会自动选择或结束其中任何一条，也不会创建新的检测任务。当前版本不能从多条未结束任务中指定恢复某一条。";
         public const string MultipleRunningSessionsTitle = "无法恢复检测任务";
+        public const string RestoreFailed = "无法恢复未结束的检测任务。";
 
         public static string ForPrecheck(string reason)
         {

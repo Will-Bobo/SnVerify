@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 using SnVerify.Domain.Models;
+using SnVerify.Domain.Product;
 using SnVerify.Domain.Validation;
 using SnVerify.Domain.State;
 using SnVerify.Services.Logging;
@@ -209,6 +210,132 @@ namespace SnVerify.Services.Session
             var startTime = DateTime.Now;
             Snapshot = SessionSnapshot.Active(sessionId, orderId, startTime);
             _logger?.LogInfo($"Session 开始: SessionId={sessionId}");
+        }
+
+        /// <inheritdoc />
+        public async Task<Yme009RunningAdmission> BeginYme009RunningSessionAsync(
+            string orderId,
+            string orderName = null,
+            string projectId = null,
+            string productCode = null)
+        {
+            if (string.IsNullOrWhiteSpace(orderId))
+            {
+                Snapshot = SessionSnapshot.Error("OrderId 不能为空");
+                throw new ArgumentException("OrderId 不能为空", nameof(orderId));
+            }
+
+            lock (_snapshotLock)
+            {
+                if (Snapshot.IsActive)
+                {
+                    Snapshot = SessionSnapshot.Error($"已有活动 Session {Snapshot.SessionId}，无法开始新 Session", null);
+                    throw new InvalidOperationException($"已有活动 Session {Snapshot.SessionId}，无法开始新 Session");
+                }
+            }
+
+            var at = DateTime.Now;
+            var sessionId = SessionIdGenerator.Format(orderId, at);
+            try
+            {
+                var guard = 0;
+                while (await _storage.SessionExistsAsync(sessionId).ConfigureAwait(true))
+                {
+                    at = at.AddSeconds(1);
+                    sessionId = SessionIdGenerator.Format(orderId, at);
+                    guard++;
+                    if (guard > 10)
+                        throw new InvalidOperationException("生成 SessionId 失败：短时间内重复冲突过多");
+                }
+
+                var displayOrderName = orderName ?? orderId;
+                int productId = 0;
+                if (!string.IsNullOrWhiteSpace(projectId))
+                {
+                    var existingProductId = await _storage.GetProductIdByProductNameAsync(projectId.Trim()).ConfigureAwait(true);
+                    if (existingProductId.HasValue)
+                    {
+                        productId = existingProductId.Value;
+                        if (!string.IsNullOrWhiteSpace(productCode))
+                            await _storage.EnsureProductCodeAsync(productId, productCode.Trim()).ConfigureAwait(true);
+                    }
+                    else
+                    {
+                        try
+                        {
+                            productId = await _storage.CreateProductAsync(new Product
+                            {
+                                ProductName = projectId.Trim(),
+                                ProductCode = string.IsNullOrWhiteSpace(productCode) ? null : productCode.Trim(),
+                                Description = null,
+                                CreatedAt = at
+                            }).ConfigureAwait(true);
+                        }
+                        catch (Exception)
+                        {
+                            var created = await _storage.GetProductIdByProductNameAsync(projectId.Trim()).ConfigureAwait(true);
+                            if (!created.HasValue)
+                                throw;
+                            productId = created.Value;
+                        }
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(productCode))
+                        await _storage.EnsureProductCodeAsync(productId, productCode.Trim()).ConfigureAwait(true);
+                }
+
+                var orderExists = await _storage.OrderExistsByOrderNameAndProductAsync(displayOrderName, productId).ConfigureAwait(true);
+                if (!orderExists)
+                {
+                    try
+                    {
+                        await _storage.CreateOrderAsync(new Order
+                        {
+                            OrderName = displayOrderName,
+                            ProductId = productId,
+                            CreatedAt = at
+                        }).ConfigureAwait(true);
+                    }
+                    catch (Exception)
+                    {
+                        var created = await _storage.OrderExistsByOrderNameAndProductAsync(displayOrderName, productId).ConfigureAwait(true);
+                        if (!created)
+                            throw;
+                    }
+                }
+
+                var allOrders = await _storage.GetAllOrdersAsync().ConfigureAwait(true);
+                var orderEntity = allOrders.FirstOrDefault(item => item.OrderName == displayOrderName && item.ProductId == productId);
+                if (orderEntity == null)
+                    throw new InvalidOperationException($"未能找到订单记录: {displayOrderName} (项目Id={productId})");
+
+                var admission = await _storage.TryInsertYme009RunningSessionAsync(orderEntity.Id, sessionId, at).ConfigureAwait(true);
+                if (admission != null && admission.Kind == Yme009RunningAdmissionKind.Created)
+                {
+                    Snapshot = SessionSnapshot.Active(sessionId, orderId, at);
+                    _logger?.LogInfo($"Session 创建并开始: SessionId={sessionId}, OrderId={orderId}");
+                }
+
+                return admission;
+            }
+            catch (Exception ex)
+            {
+                Snapshot = SessionSnapshot.Error($"创建 Session 失败: {ex.Message}", sessionId);
+                _logger?.LogError($"创建 Session 失败: {ex.Message}", ex);
+                throw;
+            }
+        }
+
+        /// <inheritdoc />
+        public void DetachSession()
+        {
+            lock (_snapshotLock)
+            {
+                var sessionId = _snapshot != null && _snapshot.IsActive ? _snapshot.SessionId : null;
+                _snapshot = SessionSnapshot.Idle();
+                if (!string.IsNullOrEmpty(sessionId))
+                    _logger?.LogInfo("已解除当前工作区的 Session 绑定: SessionId=" + sessionId);
+            }
         }
 
         /// <inheritdoc />
