@@ -142,6 +142,7 @@
     <Compile Include="Services\Yme009\Yme009WorkstationProjection.cs" />
     <Compile Include="Services\Yme009\Yme009SessionRecordDisplay.cs" />
     <Compile Include="Services\Yme009\Yme009ProcessPropertyReader.cs" />
+    <Compile Include="Services\Yme009\Yme009ShellCommand.cs" />
     <Compile Include="Infrastructure\Yme009\SetupApiYme009CdcDiscovery.cs" />
     <Compile Include="Infrastructure\Yme009\Yme009SerialPortFactory.cs" />
     <Compile Include="Infrastructure\Yme009\Yme009ProcessAdbDeviceQuery.cs" />

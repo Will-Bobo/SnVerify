@@ -23,6 +23,13 @@ namespace SnVerify.Services.Yme009
     public interface IYme009PropertyReader
     {
         Task<Yme009RawAttributeSet> ReadAsync(Yme009DeviceConnection connection, CancellationToken cancellationToken);
+
+        Task<Yme009RawAttributeSet> ReadAsync(
+            Yme009DeviceConnection connection,
+            Yme009FieldRaw prefetchedDeviceSn,
+            CancellationToken cancellationToken);
+
+        Task<Yme009FieldCommandResult> ReadDeviceSnAsync(Yme009DeviceConnection connection, CancellationToken cancellationToken);
     }
 
     /// <summary>

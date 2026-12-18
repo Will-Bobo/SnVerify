@@ -53,7 +53,7 @@ namespace SnVerify.Services.Yme009
     }
 
     /// <summary>
-    /// YME009 专属轮次。设备接入成功后读取八项属性、复用综合判定并保存新记录，然后清理连接。轮次结束不发送 ADB 关闭 AT。
+    /// YME009 专属轮次。设备接入成功后先做 SN Shell 预检查，再读取七项属性、复用综合判定并保存新记录，然后清理连接。轮次结束不发送 ADB 关闭 AT。
     /// </summary>
     public sealed class Yme009RoundCoordinator : IYme009RoundCoordinator
     {
@@ -111,7 +111,24 @@ namespace SnVerify.Services.Yme009
                 {
                     try
                     {
-                        outcome = await InspectAsync(scannedSn, inspection, access, work.Token).ConfigureAwait(false);
+                        if (CanReadProperties(inspection))
+                        {
+                            var sample = await _reader.ReadDeviceSnAsync(access.Connection, work.Token).ConfigureAwait(false);
+                            if (ShouldReissueAt(access, sample))
+                            {
+                                access = await _access.RetryReadyAfterShellClosedAsync(access, work.Token).ConfigureAwait(false);
+                                formalContextDelivered = access.FormalContextDelivered;
+                                if (formalContextDelivered)
+                                    sample = await _reader.ReadDeviceSnAsync(access.Connection, work.Token).ConfigureAwait(false);
+                            }
+
+                            if (formalContextDelivered)
+                                outcome = await InspectAsync(scannedSn, inspection, access, sample.Field, work.Token).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            outcome = await InspectAsync(scannedSn, inspection, access, null, work.Token).ConfigureAwait(false);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -150,10 +167,31 @@ namespace SnVerify.Services.Yme009
                 progress.Report(stage);
         }
 
+        private bool CanReadProperties(Yme009InspectionRequest inspection)
+        {
+            return inspection.SessionId > 0
+                && !string.IsNullOrWhiteSpace(inspection.TargetSoftwareVersion)
+                && _reader != null
+                && _storage != null;
+        }
+
+        private static bool ShouldReissueAt(Yme009AccessResult access, Yme009FieldCommandResult sample)
+        {
+            if (access == null || sample == null)
+                return false;
+            if (access.InitialInterfacePresence != Yme009AdbInterfacePresence.ConfirmedPresent)
+                return false;
+            if (Yme009ShellCommandEvidence.IsTechnicalSuccess(sample.Execution))
+                return false;
+
+            return Yme009ShellCommandEvidence.IsStrictErrorClosed(sample.Execution);
+        }
+
         private async Task<InspectionOutcome> InspectAsync(
             string scannedSn,
             Yme009InspectionRequest inspection,
             Yme009AccessResult access,
+            Yme009FieldRaw prefetchedDeviceSn,
             CancellationToken cancellationToken)
         {
             if (inspection.SessionId <= 0)
@@ -175,7 +213,9 @@ namespace SnVerify.Services.Yme009
             }
 
             Report(Yme009OperatorStage.Reading);
-            var raw = await _reader.ReadAsync(access.Connection, cancellationToken).ConfigureAwait(false);
+            var raw = prefetchedDeviceSn == null
+                ? await _reader.ReadAsync(access.Connection, cancellationToken).ConfigureAwait(false)
+                : await _reader.ReadAsync(access.Connection, prefetchedDeviceSn, cancellationToken).ConfigureAwait(false);
             var attributes = Yme009AttributeParser.Parse(raw);
             var decision = Yme009InspectionJudge.Judge(
                 scannedSn,

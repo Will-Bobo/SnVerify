@@ -6,6 +6,7 @@ using Moq;
 using NUnit.Framework;
 using SnVerify.Domain.Models;
 using SnVerify.Domain.Product;
+using SnVerify.Services.Adb;
 using SnVerify.Services.Logging;
 using SnVerify.Services.Storage;
 using SnVerify.Services.Yme009;
@@ -1148,6 +1149,150 @@ namespace SnVerify.Tests.Services
             harness.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "9"));
         }
 
+        private static void PreparePresent(Harness harness, string secondTransport)
+        {
+            harness.Interface.Presence = Yme009AdbInterfacePresence.ConfirmedPresent;
+            harness.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("A", "COM4"));
+            harness.Adb.Sequence.Enqueue(Query(new Yme009AdbDevice("SER", "device", "9")));
+            harness.Adb.Next = secondTransport == null
+                ? Query()
+                : Query(new Yme009AdbDevice("SER", "device", secondTransport));
+        }
+
+        private static Yme009FieldCommandResult ClosedSample()
+        {
+            return new Yme009FieldCommandResult(
+                ProcessExecutionResult.Failure("Process exited with code 1", "error: closed", 1),
+                Yme009FieldRaw.CommandFailed());
+        }
+
+        private static Yme009FieldCommandResult SnSample(string serial)
+        {
+            return new Yme009FieldCommandResult(ProcessExecutionResult.Success(serial), Yme009FieldRaw.Succeeded(serial));
+        }
+
+        private static async Task<ProbeRun> RunPresentSample(Yme009FieldCommandResult sample)
+        {
+            return await RunInterfaceSample(Yme009AdbInterfacePresence.ConfirmedPresent, sample);
+        }
+
+        private static async Task<ProbeRun> RunInterfaceSample(Yme009AdbInterfacePresence presence, Yme009FieldCommandResult sample)
+        {
+            var harness = CreateHarness();
+            if (presence == Yme009AdbInterfacePresence.ConfirmedPresent)
+                PreparePresent(harness, "10");
+            else
+            {
+                harness.Interface.Presence = presence;
+                PrepareUniqueDevice(harness);
+            }
+
+            var reader = new ProbeReader();
+            reader.Samples.Enqueue(sample);
+            var saved = new List<TestRecord>();
+            var round = CreateProbeRound(harness, reader, saved, 41);
+            round.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
+            var result = await round.RunAsync("SN-1", CancellationToken.None);
+            return new ProbeRun { Harness = harness, Reader = reader, Saved = saved, Result = result };
+        }
+
+        private static Task<ProbeRun> RunClosedWithoutRecovery(Yme009AdbInterfacePresence presence)
+        {
+            return RunInterfaceSample(presence, ClosedSample());
+        }
+
+        private static Yme009RoundCoordinator CreateProbeRound(
+            Harness harness,
+            ProbeReader reader,
+            List<TestRecord> saved,
+            int id)
+        {
+            var storage = new Mock<IStorageService>();
+            SetupNoHistoricalPass(storage);
+            storage.Setup(item => item.SaveTestRecordAsync(It.IsAny<TestRecord>()))
+                .Callback<TestRecord>(record =>
+                {
+                    saved.Add(record);
+                    record.Id = id;
+                })
+                .Returns(Task.CompletedTask);
+            return new Yme009RoundCoordinator(
+                harness.Coordinator,
+                Mock.Of<ILoggingService>(),
+                null,
+                reader,
+                storage.Object);
+        }
+
+        private sealed class ProbeRun
+        {
+            public Harness Harness { get; set; }
+
+            public ProbeReader Reader { get; set; }
+
+            public List<TestRecord> Saved { get; set; }
+
+            public Yme009RoundResult Result { get; set; }
+        }
+
+        private sealed class ProbeReader : IYme009PropertyReader
+        {
+            public Queue<Yme009FieldCommandResult> Samples { get; } = new Queue<Yme009FieldCommandResult>();
+
+            public List<Yme009DeviceConnection> SnConnections { get; } = new List<Yme009DeviceConnection>();
+
+            public List<string> SnTransports { get; } = new List<string>();
+
+            public List<bool> SnUsable { get; } = new List<bool>();
+
+            public List<string> ReadTransports { get; } = new List<string>();
+
+            public Yme009FieldRaw SeenPrefetch { get; private set; }
+
+            public Yme009DeviceConnection ReadConnection { get; private set; }
+
+            public int ReadCalls { get; private set; }
+
+            public int SnCalls
+            {
+                get { return SnConnections.Count; }
+            }
+
+            public Task<Yme009FieldCommandResult> ReadDeviceSnAsync(Yme009DeviceConnection connection, CancellationToken cancellationToken)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                SnConnections.Add(connection);
+                SnTransports.Add(connection.TransportId);
+                SnUsable.Add(connection.AllowsBusinessUse);
+                return Task.FromResult(Samples.Dequeue());
+            }
+
+            public Task<Yme009RawAttributeSet> ReadAsync(Yme009DeviceConnection connection, CancellationToken cancellationToken)
+            {
+                return ReadAsync(connection, Yme009FieldRaw.Succeeded("SN-1"), cancellationToken);
+            }
+
+            public Task<Yme009RawAttributeSet> ReadAsync(
+                Yme009DeviceConnection connection,
+                Yme009FieldRaw prefetchedDeviceSn,
+                CancellationToken cancellationToken)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ReadCalls++;
+                ReadConnection = connection;
+                ReadTransports.Add(connection.TransportId);
+                SeenPrefetch = prefetchedDeviceSn;
+                return Task.FromResult(new Yme009RawAttributeSet(
+                    prefetchedDeviceSn,
+                    Yme009FieldRaw.Succeeded("SW-1"),
+                    Yme009FieldRaw.Succeeded("IMEI1"),
+                    Yme009FieldRaw.Succeeded("IMEI2"),
+                    Yme009FieldRaw.Succeeded("AA:BB"),
+                    Yme009FieldRaw.Succeeded("1"),
+                    Yme009FieldRaw.Succeeded("1")));
+            }
+        }
+
         private static Yme009RawAttributeSet PassRaw(string serial)
         {
             return new Yme009RawBuilder().DeviceSn(Yme009FieldRaw.Succeeded(serial)).Build();
@@ -1226,16 +1371,68 @@ namespace SnVerify.Tests.Services
 
             public int Calls { get; private set; }
 
+            public int SnCalls { get; private set; }
+
             public bool SawBusinessUse { get; private set; }
 
             public Task<Yme009RawAttributeSet> ReadAsync(Yme009DeviceConnection connection, CancellationToken cancellationToken)
+            {
+                return CompleteRead(connection, null, cancellationToken);
+            }
+
+            public Task<Yme009RawAttributeSet> ReadAsync(
+                Yme009DeviceConnection connection,
+                Yme009FieldRaw prefetchedDeviceSn,
+                CancellationToken cancellationToken)
+            {
+                return CompleteRead(connection, prefetchedDeviceSn, cancellationToken);
+            }
+
+            public Task<Yme009FieldCommandResult> ReadDeviceSnAsync(Yme009DeviceConnection connection, CancellationToken cancellationToken)
+            {
+                SawBusinessUse = connection != null && connection.AllowsBusinessUse;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Error != null)
+                    throw Error;
+
+                SnCalls++;
+                var field = Raw == null ? Yme009FieldRaw.CommandFailed() : Raw.DeviceSn;
+                return Task.FromResult(new Yme009FieldCommandResult(ExecutionFor(field), field));
+            }
+
+            private Task<Yme009RawAttributeSet> CompleteRead(
+                Yme009DeviceConnection connection,
+                Yme009FieldRaw prefetchedDeviceSn,
+                CancellationToken cancellationToken)
             {
                 Calls++;
                 SawBusinessUse = connection != null && connection.AllowsBusinessUse;
                 cancellationToken.ThrowIfCancellationRequested();
                 if (Error != null)
                     throw Error;
-                return Task.FromResult(Raw);
+                if (prefetchedDeviceSn == null || Raw == null)
+                    return Task.FromResult(Raw);
+
+                return Task.FromResult(new Yme009RawAttributeSet(
+                    prefetchedDeviceSn,
+                    Raw.SoftwareVersion,
+                    Raw.Imei1,
+                    Raw.Imei2,
+                    Raw.WifiMac,
+                    Raw.ProductionTest,
+                    Raw.AgingReboot));
+            }
+
+            private static ProcessExecutionResult ExecutionFor(Yme009FieldRaw field)
+            {
+                if (field != null && field.CommandSucceeded)
+                    return ProcessExecutionResult.Success(field.Output ?? string.Empty);
+                if (field != null && field.FailureStatus == Yme009ReadStatus.TimedOut)
+                    return ProcessExecutionResult.Timeout();
+                if (field != null && field.FailureStatus == Yme009ReadStatus.Disconnected)
+                    return ProcessExecutionResult.Failure("device not found", "device not found");
+
+                return ProcessExecutionResult.Failure("command failed", "command failed");
             }
         }
 
@@ -1423,9 +1620,265 @@ namespace SnVerify.Tests.Services
             var result = await harness.Round.RunAsync("SN-NO-CDC", CancellationToken.None);
 
             Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.WaitTimedOut));
+            Assert.That(result.Access.InitialInterfacePresence, Is.Null);
             Assert.That(harness.Interface.Calls, Is.EqualTo(0));
             Assert.That(harness.Adb.Calls, Is.EqualTo(0));
             Assert.That(harness.Ports.Opened, Is.Empty);
+        }
+
+        [Test]
+        public async Task Should_KeepInitialInterfacePresence_When_AccessCompletes()
+        {
+            var present = CreateHarness();
+            PreparePresent(present, "10");
+            var presentResult = await present.Round.RunAsync("SN-PRESENT", CancellationToken.None);
+            Assert.That(presentResult.Access.InitialInterfacePresence, Is.EqualTo(Yme009AdbInterfacePresence.ConfirmedPresent));
+            Assert.That(presentResult.Access.AtConfirmed, Is.False);
+            Assert.That(present.Ports.Opened, Is.Empty);
+
+            var absent = CreateHarness();
+            PrepareUniqueDevice(absent);
+            var absentResult = await absent.Round.RunAsync("SN-ABSENT", CancellationToken.None);
+            Assert.That(absentResult.Access.InitialInterfacePresence, Is.EqualTo(Yme009AdbInterfacePresence.ConfirmedAbsent));
+            Assert.That(absentResult.Access.AtConfirmed, Is.True);
+
+            var unknown = CreateHarness();
+            unknown.Interface.Presence = Yme009AdbInterfacePresence.Unknown;
+            PrepareUniqueDevice(unknown);
+            var unknownResult = await unknown.Round.RunAsync("SN-UNKNOWN", CancellationToken.None);
+            Assert.That(unknownResult.Access.InitialInterfacePresence, Is.EqualTo(Yme009AdbInterfacePresence.Unknown));
+            Assert.That(unknownResult.Access.AtConfirmed, Is.True);
+        }
+
+        [Test]
+        public async Task Should_ReissueOnceOnNewTransport_When_PresentShellIsClosed()
+        {
+            var harness = CreateHarness();
+            PreparePresent(harness, "10");
+            var reader = new ProbeReader();
+            reader.Samples.Enqueue(ClosedSample());
+            reader.Samples.Enqueue(SnSample("SN-9"));
+            var saved = new List<TestRecord>();
+            var round = CreateProbeRound(harness, reader, saved, 31);
+
+            round.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
+            var result = await round.RunAsync("SN-9", CancellationToken.None);
+
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
+            Assert.That(result.Access.InitialInterfacePresence, Is.EqualTo(Yme009AdbInterfacePresence.ConfirmedPresent));
+            Assert.That(result.RecordSaved, Is.True);
+            Assert.That(saved[0].DeviceSN, Is.EqualTo("SN-9"));
+            Assert.That(saved[0].ActualVersion, Is.EqualTo("SW-1"));
+            Assert.That(reader.SnTransports, Is.EqualTo(new[] { "9", "10" }));
+            Assert.That(reader.SnConnections[0], Is.Not.SameAs(reader.SnConnections[1]));
+            Assert.That(reader.SnConnections[0].TransportId, Is.EqualTo("9"));
+            Assert.That(reader.SnConnections[0].IsRevoked, Is.True);
+            Assert.That(() => reader.SnConnections[0].BuildDirectedArguments("shell getprop sys.skyroam.osi.sn"), Throws.InvalidOperationException);
+            Assert.That(reader.SnUsable, Is.EqualTo(new[] { true, true }));
+            Assert.That(reader.ReadTransports, Is.EqualTo(new[] { "10" }));
+            Assert.That(reader.SeenPrefetch.Output, Is.EqualTo("SN-9"));
+            Assert.That(reader.ReadConnection, Is.SameAs(reader.SnConnections[1]));
+            Assert.That(harness.Ports.Opened, Is.EqualTo(new[] { "COM4" }));
+            Assert.That(harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(string.Join("\n", harness.Ports.Written), Does.Not.Contain(Yme009AtCommands.DisableAdb));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+            Assert.That(harness.Adb.Calls, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task Should_NotReissue_When_ClosedShellIsNotInitialPresent()
+        {
+            var absent = await RunClosedWithoutRecovery(Yme009AdbInterfacePresence.ConfirmedAbsent);
+            Assert.That(absent.Reader.SnTransports, Is.EqualTo(new[] { "9" }));
+            Assert.That(absent.Harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(absent.Result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
+            Assert.That(absent.Saved[0].FailReason, Is.EqualTo(Yme009FailReasonCodes.ReadFail));
+            Assert.That(absent.Saved[0].SnReadStatus, Is.EqualTo("CommandFailed"));
+
+            var unknown = await RunClosedWithoutRecovery(Yme009AdbInterfacePresence.Unknown);
+            Assert.That(unknown.Reader.SnTransports, Is.EqualTo(new[] { "9" }));
+            Assert.That(unknown.Harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(unknown.Harness.Adb.Calls, Is.EqualTo(1));
+            Assert.That(unknown.Result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+        }
+
+        [Test]
+        public async Task Should_NotReissue_When_PresentShellIsTimeoutFailureOrDisconnected()
+        {
+            var timeout = await RunPresentSample(new Yme009FieldCommandResult(ProcessExecutionResult.Timeout(), Yme009FieldRaw.TimedOut()));
+            Assert.That(timeout.Harness.Ports.Opened, Is.Empty);
+            Assert.That(timeout.Reader.SnCalls, Is.EqualTo(1));
+            Assert.That(timeout.Saved[0].SnReadStatus, Is.EqualTo("TimedOut"));
+            Assert.That(timeout.Saved[0].FailReason, Is.EqualTo(Yme009FailReasonCodes.ReadFail));
+
+            var failed = await RunPresentSample(new Yme009FieldCommandResult(
+                ProcessExecutionResult.Failure("Process exited with code 1", "error: device offline", 1),
+                Yme009FieldRaw.CommandFailed()));
+            Assert.That(failed.Harness.Ports.Opened, Is.Empty);
+            Assert.That(failed.Saved[0].SnReadStatus, Is.EqualTo("CommandFailed"));
+
+            var disconnected = await RunPresentSample(new Yme009FieldCommandResult(
+                ProcessExecutionResult.Failure("device not found", "device not found", 1),
+                Yme009FieldRaw.Disconnected()));
+            Assert.That(disconnected.Harness.Ports.Opened, Is.Empty);
+            Assert.That(disconnected.Reader.ReadCalls, Is.EqualTo(1));
+            Assert.That(disconnected.Saved[0].SnReadStatus, Is.EqualTo("Disconnected"));
+        }
+
+        [Test]
+        public async Task Should_NotReissueAgain_When_SecondShellIsClosed()
+        {
+            var harness = CreateHarness();
+            PreparePresent(harness, "10");
+            var reader = new ProbeReader();
+            reader.Samples.Enqueue(ClosedSample());
+            reader.Samples.Enqueue(ClosedSample());
+            var saved = new List<TestRecord>();
+            var round = CreateProbeRound(harness, reader, saved, 32);
+
+            round.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
+            var result = await round.RunAsync("SN-9", CancellationToken.None);
+
+            Assert.That(reader.SnTransports, Is.EqualTo(new[] { "9", "10" }));
+            Assert.That(harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(harness.Adb.Calls, Is.EqualTo(2));
+            Assert.That(result.Access.Stop, Is.EqualTo(Yme009AccessStop.AccessSucceeded));
+            Assert.That(saved[0].FailReason, Is.EqualTo(Yme009FailReasonCodes.ReadFail));
+            Assert.That(saved[0].SnReadStatus, Is.EqualTo("CommandFailed"));
+            Assert.That(result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+        }
+
+        [Test]
+        public async Task Should_StopAsAccessFailure_When_ReissueAtIsNotConfirmed()
+        {
+            var notSent = CreateHarness();
+            notSent.Interface.Presence = Yme009AdbInterfacePresence.ConfirmedPresent;
+            notSent.Discovery.Enqueue(One("A", "COM3"), One("A", "COM3"), One("A", "COM3"), One("B", "COM4"));
+            notSent.Adb.Sequence.Enqueue(Query(new Yme009AdbDevice("SER", "device", "9")));
+            var notSentReader = new ProbeReader();
+            notSentReader.Samples.Enqueue(ClosedSample());
+            var notSentRound = CreateProbeRound(notSent, notSentReader, new List<TestRecord>(), 33);
+            notSentRound.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
+            var notSentResult = await notSentRound.RunAsync("SN-9", CancellationToken.None);
+
+            Assert.That(notSentResult.Access.Stop, Is.EqualTo(Yme009AccessStop.AtNotSent));
+            Assert.That(notSentResult.Access.InitialInterfacePresence, Is.EqualTo(Yme009AdbInterfacePresence.ConfirmedPresent));
+            Assert.That(notSent.Adb.Calls, Is.EqualTo(1));
+            Assert.That(notSentReader.ReadCalls, Is.EqualTo(0));
+            Assert.That(notSentReader.SnConnections[0].IsRevoked, Is.True);
+            Assert.That(notSentResult.RecordSaved, Is.False);
+            Assert.That(notSentResult.OperatorText, Does.Contain("AT 未发送").And.Contain("未保存检测记录"));
+            Assert.That(notSent.Ports.Opened, Is.Empty);
+
+            var uncertain = CreateHarness();
+            PreparePresent(uncertain, "10");
+            uncertain.Ports.Responses.Enqueue("NO\r\n");
+            var uncertainReader = new ProbeReader();
+            uncertainReader.Samples.Enqueue(ClosedSample());
+            var uncertainRound = CreateProbeRound(uncertain, uncertainReader, new List<TestRecord>(), 34);
+            uncertainRound.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
+            var uncertainResult = await uncertainRound.RunAsync("SN-9", CancellationToken.None);
+
+            Assert.That(uncertainResult.Access.Stop, Is.EqualTo(Yme009AccessStop.AtUncertain));
+            Assert.That(uncertain.Adb.Calls, Is.EqualTo(1));
+            Assert.That(uncertainReader.ReadCalls, Is.EqualTo(0));
+            Assert.That(uncertainReader.SnCalls, Is.EqualTo(1));
+            Assert.That(uncertain.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(uncertainResult.OperatorText, Does.Contain("AT 结果不确定"));
+        }
+
+        [Test]
+        public async Task Should_StopBeforeSecondShell_When_SecondReadyFails()
+        {
+            var multiple = CreateHarness();
+            PreparePresent(multiple, null);
+            multiple.Adb.Next = Query(new Yme009AdbDevice("SER", "device", "10"), new Yme009AdbDevice("OTHER", "device", "8"));
+            var multipleReader = new ProbeReader();
+            multipleReader.Samples.Enqueue(ClosedSample());
+            var multipleRound = CreateProbeRound(multiple, multipleReader, new List<TestRecord>(), 35);
+            multipleRound.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
+            var multipleResult = await multipleRound.RunAsync("SN-9", CancellationToken.None);
+
+            Assert.That(multipleResult.Access.Stop, Is.EqualTo(Yme009AccessStop.AssociationFailed));
+            Assert.That(multipleReader.SnCalls, Is.EqualTo(1));
+            Assert.That(multipleReader.ReadCalls, Is.EqualTo(0));
+            Assert.That(multipleResult.Access.Connection, Is.Not.SameAs(multipleReader.SnConnections[0]));
+            Assert.That(multipleResult.Access.Connection.Stage, Is.EqualTo(Yme009ConnectionStage.Temporary));
+            Assert.That(multipleResult.RecordSaved, Is.False);
+
+            var invalid = CreateHarness();
+            PreparePresent(invalid, "01");
+            var invalidReader = new ProbeReader();
+            invalidReader.Samples.Enqueue(ClosedSample());
+            var invalidRound = CreateProbeRound(invalid, invalidReader, new List<TestRecord>(), 36);
+            invalidRound.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
+            var invalidResult = await invalidRound.RunAsync("SN-9", CancellationToken.None);
+
+            Assert.That(invalidResult.Access.Stop, Is.EqualTo(Yme009AccessStop.AssociationFailed));
+            Assert.That(invalidReader.ReadCalls, Is.EqualTo(0));
+            Assert.That(invalidResult.Access.Connection.Stage, Is.EqualTo(Yme009ConnectionStage.Temporary));
+
+            var timedOut = CreateHarness();
+            PreparePresent(timedOut, null);
+            var timedReader = new ProbeReader();
+            timedReader.Samples.Enqueue(ClosedSample());
+            var timedRound = CreateProbeRound(timedOut, timedReader, new List<TestRecord>(), 37);
+            timedRound.UseInspection(new Yme009InspectionRequest(3, "SW-1"));
+            var timedResult = await timedRound.RunAsync("SN-9", CancellationToken.None);
+
+            Assert.That(timedResult.Access.Stop, Is.EqualTo(Yme009AccessStop.ReadyFailed));
+            Assert.That(timedReader.SnCalls, Is.EqualTo(1));
+            Assert.That(timedReader.ReadCalls, Is.EqualTo(0));
+            Assert.That(timedResult.OperatorText, Does.Contain("ADB 未就绪"));
+            Assert.That(timedOut.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+        }
+
+        [Test]
+        public async Task Should_ReadSnOnceWithoutRecovery_When_ShellSucceeds()
+        {
+            var present = await RunPresentSample(SnSample("SN-1"));
+            Assert.That(present.Harness.Ports.Opened, Is.Empty);
+            Assert.That(present.Reader.SnCalls, Is.EqualTo(1));
+            Assert.That(present.Reader.SnTransports, Is.EqualTo(new[] { "9" }));
+            Assert.That(present.Harness.Adb.Calls, Is.EqualTo(1));
+            Assert.That(present.Saved[0].Result, Is.EqualTo("PASS"));
+            Assert.That(present.Result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+
+            var blank = await RunPresentSample(new Yme009FieldCommandResult(ProcessExecutionResult.Success(string.Empty), Yme009FieldRaw.Succeeded(string.Empty)));
+            Assert.That(blank.Harness.Ports.Opened, Is.Empty);
+            Assert.That(blank.Reader.SeenPrefetch.Output, Is.EqualTo(string.Empty));
+            Assert.That(blank.Reader.SeenPrefetch.CommandSucceeded, Is.True);
+            Assert.That(blank.Saved[0].FailReason, Is.EqualTo(Yme009FailReasonCodes.RequiredValueMissing));
+
+            var absent = await RunInterfaceSample(Yme009AdbInterfacePresence.ConfirmedAbsent, SnSample("SN-1"));
+            Assert.That(absent.Harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(absent.Reader.SnCalls, Is.EqualTo(1));
+            Assert.That(absent.Harness.Adb.Calls, Is.EqualTo(1));
+            Assert.That(absent.Saved[0].Result, Is.EqualTo("PASS"));
+
+            var unknown = await RunInterfaceSample(Yme009AdbInterfacePresence.Unknown, SnSample("SN-1"));
+            Assert.That(unknown.Harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(unknown.Reader.SnCalls, Is.EqualTo(1));
+            Assert.That(unknown.Result.Close.Disposition, Is.EqualTo(Yme009CloseDisposition.NotAttempted));
+        }
+
+        [Test]
+        public async Task Should_IgnoreAnotherRetry_When_RecoveryAlreadyUsed()
+        {
+            var harness = CreateHarness();
+            PreparePresent(harness, "10");
+            var first = await harness.Coordinator.AccessAsync(CancellationToken.None);
+            var second = await harness.Coordinator.RetryReadyAfterShellClosedAsync(first, CancellationToken.None);
+            var third = await harness.Coordinator.RetryReadyAfterShellClosedAsync(second, CancellationToken.None);
+
+            Assert.That(second.Connection, Is.Not.SameAs(first.Connection));
+            Assert.That(second.Connection.TransportId, Is.EqualTo("10"));
+            Assert.That(first.Connection.TransportId, Is.EqualTo("9"));
+            Assert.That(first.Connection.IsRevoked, Is.True);
+            Assert.That(third.Connection, Is.SameAs(second.Connection));
+            Assert.That(second.Connection.IsRevoked, Is.False);
+            Assert.That(harness.Ports.Written, Is.EqualTo(new[] { Yme009AtCommands.EnableAdb + "\r\n" }));
+            Assert.That(harness.Adb.Calls, Is.EqualTo(2));
         }
 
         private static Harness CreateHarness()

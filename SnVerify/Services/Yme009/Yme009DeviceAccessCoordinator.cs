@@ -14,12 +14,14 @@ namespace SnVerify.Services.Yme009
             Yme009AccessStop stop,
             bool atConfirmed,
             Yme009DeviceConnection connection,
-            string failureDetail)
+            string failureDetail,
+            Yme009AdbInterfacePresence? initialInterfacePresence = null)
         {
             Stop = stop;
             AtConfirmed = atConfirmed;
             Connection = connection;
             FailureDetail = failureDetail ?? string.Empty;
+            InitialInterfacePresence = initialInterfacePresence;
         }
 
         public Yme009AccessStop Stop { get; }
@@ -29,6 +31,11 @@ namespace SnVerify.Services.Yme009
         public Yme009DeviceConnection Connection { get; }
 
         public string FailureDetail { get; }
+
+        /// <summary>
+        /// 本轮第一次 USB 接口检查结果。检查尚未发生时为空。补发后仍保留这个初始值。
+        /// </summary>
+        public Yme009AdbInterfacePresence? InitialInterfacePresence { get; }
 
         public bool FormalContextDelivered
         {
@@ -71,6 +78,8 @@ namespace SnVerify.Services.Yme009
         private Yme009DeviceConnection _connection;
         private bool _atConfirmed;
         private bool _observing;
+        private Yme009AdbInterfacePresence? _initialInterfacePresence;
+        private bool _shellRecoveryUsed;
 
         public Yme009DeviceAccessCoordinator(
             IYme009CdcDiscovery discovery,
@@ -101,14 +110,18 @@ namespace SnVerify.Services.Yme009
             _connection = null;
             _atConfirmed = false;
             _observing = true;
+            _initialInterfacePresence = null;
+            _shellRecoveryUsed = false;
             try
             {
                 var confirmed = await ObserveUntilConfirmedAsync(workToken).ConfigureAwait(false);
                 if (confirmed == null)
-                    return new Yme009AccessResult(Yme009AccessStop.WaitTimedOut, false, null, "CDC 门禁未通过");
+                    return Finish(Yme009AccessStop.WaitTimedOut, false, null, "CDC 门禁未通过");
 
                 _connection = Yme009DeviceConnection.Temporary(Guid.NewGuid().ToString("N"), confirmed);
-                if (ReadInterfacePresence(confirmed, workToken) != Yme009AdbInterfacePresence.ConfirmedPresent)
+                var presence = ReadInterfacePresence(confirmed, workToken);
+                _initialInterfacePresence = presence;
+                if (presence != Yme009AdbInterfacePresence.ConfirmedPresent)
                 {
                     var at = await _atSwitch.EnableAsync(confirmed, workToken).ConfigureAwait(false);
                     if (at != Yme009AtResult.Succeeded)
@@ -116,47 +129,83 @@ namespace SnVerify.Services.Yme009
                         var stop = at == Yme009AtResult.NotSent
                             ? Yme009AccessStop.AtNotSent
                             : Yme009AccessStop.AtUncertain;
-                        return new Yme009AccessResult(stop, false, _connection, at.ToString());
+                        return Finish(stop, false, _connection, at.ToString());
                     }
 
                     _atConfirmed = true;
                 }
 
                 var ready = await WaitUntilCommunicableAsync(workToken).ConfigureAwait(false);
-                if (ready.Kind == ReadyKind.TimedOut)
-                    return new Yme009AccessResult(Yme009AccessStop.ReadyFailed, _atConfirmed, _connection, "ADB 未就绪");
-
-                if (ready.Kind == ReadyKind.Multiple)
-                {
-                    var detail = "状态为 device 的数量=" + ready.DeviceCount + "，不选择";
-                    Log("多设备拒绝。" + detail);
-                    return new Yme009AccessResult(Yme009AccessStop.AssociationFailed, _atConfirmed, _connection, detail);
-                }
-
-                if (ready.Kind != ReadyKind.Unique
-                    || !_connection.TryAcceptUniqueStationTransport(ready.Device.TransportId, ready.Device.Serial))
-                {
-                    Log("Transport ID 无效，不建立正式上下文。");
-                    return new Yme009AccessResult(Yme009AccessStop.AssociationFailed, _atConfirmed, _connection, "Transport ID 无效");
-                }
-
-                Log("唯一 ADB 设备已选定，Transport ID=" + _connection.TransportId
-                    + "。依据是单设备工位下唯一的 device，不是 CDC 与 ADB 的物理身份证明。");
-                return new Yme009AccessResult(Yme009AccessStop.AccessSucceeded, _atConfirmed, _connection, string.Empty);
+                return CompleteReady(ready);
             }
             catch (OperationCanceledException)
             {
                 var stop = _atConfirmed ? Yme009AccessStop.StoppedAfterAt : Yme009AccessStop.StoppedBeforeAt;
-                return new Yme009AccessResult(stop, _atConfirmed, _connection, "工作已停止");
+                return Finish(stop, _atConfirmed, _connection, "工作已停止");
             }
             catch (Exception ex)
             {
                 _logging.LogError("YME009 设备接入出现未预期异常。", ex);
-                return new Yme009AccessResult(Yme009AccessStop.Unexpected, _atConfirmed, _connection, ex.Message);
+                return Finish(Yme009AccessStop.Unexpected, _atConfirmed, _connection, ex.Message);
             }
             finally
             {
                 _observing = false;
+            }
+        }
+
+        public async Task<Yme009AccessResult> RetryReadyAfterShellClosedAsync(
+            Yme009AccessResult current,
+            CancellationToken workToken)
+        {
+            if (_shellRecoveryUsed)
+            {
+                var usable = _connection != null && _connection.AllowsBusinessUse;
+                return Finish(
+                    usable ? Yme009AccessStop.AccessSucceeded : Yme009AccessStop.ReadyFailed,
+                    _atConfirmed,
+                    _connection,
+                    "本轮已补发");
+            }
+
+            if (current == null
+                || current.Connection == null
+                || !current.Connection.AllowsBusinessUse
+                || !ReferenceEquals(current.Connection, _connection)
+                || string.IsNullOrWhiteSpace(current.Connection.IdentityKey))
+            {
+                return Finish(Yme009AccessStop.AtNotSent, false, _connection, Yme009AtResult.NotSent.ToString());
+            }
+
+            var identity = current.Connection.IdentityKey;
+            _shellRecoveryUsed = true;
+            current.Connection.Revoke();
+            Log("Shell 未就绪，作废第一次正式上下文后补发一次 AT。身份=" + Yme009AccessLog.Detail(identity));
+            try
+            {
+                var at = await _atSwitch.EnableAsync(identity, workToken).ConfigureAwait(false);
+                if (at != Yme009AtResult.Succeeded)
+                {
+                    var stop = at == Yme009AtResult.NotSent
+                        ? Yme009AccessStop.AtNotSent
+                        : Yme009AccessStop.AtUncertain;
+                    return Finish(stop, false, _connection, at.ToString());
+                }
+
+                _atConfirmed = true;
+                _connection = Yme009DeviceConnection.Temporary(Guid.NewGuid().ToString("N"), identity);
+                var ready = await WaitUntilCommunicableAsync(workToken).ConfigureAwait(false);
+                return CompleteReady(ready);
+            }
+            catch (OperationCanceledException)
+            {
+                var stop = _atConfirmed ? Yme009AccessStop.StoppedAfterAt : Yme009AccessStop.StoppedBeforeAt;
+                return Finish(stop, _atConfirmed, _connection, "工作已停止");
+            }
+            catch (Exception ex)
+            {
+                _logging.LogError("YME009 Shell 未就绪补发出现未预期异常。", ex);
+                return Finish(Yme009AccessStop.Unexpected, _atConfirmed, _connection, ex.Message);
             }
         }
 
@@ -223,6 +272,39 @@ namespace SnVerify.Services.Yme009
         public bool IsObserving
         {
             get { return _observing; }
+        }
+
+        private Yme009AccessResult Finish(
+            Yme009AccessStop stop,
+            bool atConfirmed,
+            Yme009DeviceConnection connection,
+            string detail)
+        {
+            return new Yme009AccessResult(stop, atConfirmed, connection, detail, _initialInterfacePresence);
+        }
+
+        private Yme009AccessResult CompleteReady(ReadyObservation ready)
+        {
+            if (ready.Kind == ReadyKind.TimedOut)
+                return Finish(Yme009AccessStop.ReadyFailed, _atConfirmed, _connection, "ADB 未就绪");
+
+            if (ready.Kind == ReadyKind.Multiple)
+            {
+                var detail = "状态为 device 的数量=" + ready.DeviceCount + "，不选择";
+                Log("多设备拒绝。" + detail);
+                return Finish(Yme009AccessStop.AssociationFailed, _atConfirmed, _connection, detail);
+            }
+
+            if (ready.Kind != ReadyKind.Unique
+                || !_connection.TryAcceptUniqueStationTransport(ready.Device.TransportId, ready.Device.Serial))
+            {
+                Log("Transport ID 无效，不建立正式上下文。");
+                return Finish(Yme009AccessStop.AssociationFailed, _atConfirmed, _connection, "Transport ID 无效");
+            }
+
+            Log("唯一 ADB 设备已选定，Transport ID=" + _connection.TransportId
+                + "。依据是单设备工位下唯一的 device，不是 CDC 与 ADB 的物理身份证明。");
+            return Finish(Yme009AccessStop.AccessSucceeded, _atConfirmed, _connection, string.Empty);
         }
 
         private Yme009AdbInterfacePresence ReadInterfacePresence(string instanceId, CancellationToken cancellationToken)
